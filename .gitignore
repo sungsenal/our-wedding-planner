@@ -1,0 +1,5 @@
+node_modules/
+.remotion/
+video/out/
+__pycache__/
+*.mp4

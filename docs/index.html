@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf7f3">
+  <meta name="description" content="결혼식 일정, 예산, 업체 견적, 하객을 한곳에서 관리하세요.">
+  <title>우리 결혼 준비</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <aside class="sidebar">
+    <a class="brand" href="#home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+      <span><strong>우리 결혼 준비</strong><small>THE WEDDING PLANNER</small></span>
+    </a>
+    <nav id="nav" aria-label="웨딩 플래너 메뉴"></nav>
+    <div class="side-footer">
+      <button class="button secondary" type="button" data-action="demo">예시 데이터 둘러보기</button>
+      <p>입력한 기록은 이 브라우저에 저장됩니다.</p>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <span id="breadcrumb"></span>
+      <button class="button secondary compact" type="button" data-action="date">예식일 설정</button>
+    </header>
+    <div id="demo-banner" hidden></div>
+    <main id="main" tabindex="-1"></main>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="editor-form"></form>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

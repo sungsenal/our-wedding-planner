@@ -121,19 +121,22 @@ function home() {
   return `
     ${heading('우리 결혼 준비', '예식일까지 챙길 일과 비용을 한곳에서 확인하세요.')}
     <section class="hero" aria-label="예식일과 준비 현황">
-      <div class="hero-summary">
-        <div><p class="hero-label">우리의 예식일</p>
-          <p class="hero-date">${plan.date ? weddingLabel(plan.date) : 'D-Day'}</p>
+      <div class="hero-content">
+        <div class="hero-summary">
+          <div><p class="hero-label">우리의 예식일</p>
+            <p class="hero-date">${plan.date ? weddingLabel(plan.date) : 'D-Day'}</p>
+          </div>
+          <div class="hero-details"><p class="hero-copy">${plan.date ? showDate(plan.date) : '날짜를 정하면 준비 일정이 자동으로 만들어져요.'}</p>
+            ${actionButton(plan.date ? '예식일 변경' : '예식일 설정', 'date', '', 'button hero-button compact')}
+          </div>
         </div>
-        <div class="hero-details"><p class="hero-copy">${plan.date ? showDate(plan.date) : '날짜를 정하면 준비 일정이 자동으로 만들어져요.'}</p>
-          ${actionButton(plan.date ? '예식일 변경' : '예식일 설정', 'date', '', 'button hero-button compact')}
+        <div class="hero-progress">
+          <div><span>준비 진행률</span><strong>${progress}%</strong></div>
+          <progress value="${progress}" max="100" aria-label="준비 진행률"></progress>
+          <p>${completed}개 완료 / 전체 ${plan.tasks.length}개</p>
         </div>
       </div>
-      <div class="hero-progress">
-        <div><span>준비 진행률</span><strong>${progress}%</strong></div>
-        <progress value="${progress}" max="100" aria-label="준비 진행률"></progress>
-        <p>${completed}개 완료 / 전체 ${plan.tasks.length}개</p>
-      </div>
+      <div class="hero-art" aria-hidden="true"></div>
     </section>
     <div class="home-grid">
       ${panel('다가오는 할 일', tasks ? `<ul class="list home-list">${tasks}</ul>` : empty(plan.date ? '밀린 할 일이 없어요. 새 일정을 추가할 수 있어요.' : '예식일을 설정하거나 일정을 직접 추가해 주세요.'), sectionLink('schedule', '전체 일정'))}
@@ -326,7 +329,7 @@ function invitationPanel() {
 function guests() {
   const summary = guestSummary(plan.guests);
   return heading('하객', '청첩장 전달, 참석 응답, 식사 인원과 답례 여부를 관리하세요.', actionButton('하객 추가', 'guest', '', 'button primary')) +
-    `<div class="guest-overview">${invitationPanel()}${
+    `<div class="guest-overview"><div class="invitation-feature">${invitationPanel()}</div>${
       panel('하객 현황', stats([['전체', summary.total + '명'], ['참석', summary.attending + '명'], ['응답 대기', summary.waiting + '명'],
         ['식사 인원', summary.meals + '명'], ['축의금 합계', currency(summary.gift)]]))
     }</div>` +

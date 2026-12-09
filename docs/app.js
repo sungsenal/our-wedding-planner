@@ -2,15 +2,15 @@ import {
   STORAGE_KEY, CATEGORIES, VENDOR_TYPES, SIDES, RSVP, PAYMENT_NAMES, newPlan, readPlan,
   dateValue, localDate, weddingLabel, scheduleForDate, sortByDue, paymentSummary, guestSummary, demoPlan,
 } from './model.js';
+import { checkedOn, priceBoard, comparisonArticle, cheongjuVenues, estimateVenue } from './cheongju.js';
 
-const routes = { home: '홈', schedule: '일정', budget: '예산', vendors: '업체 비교', guests: '하객' };
+const routes = { home: '홈', schedule: '일정', budget: '예산', vendors: '업체 비교', guests: '하객', cheongju: '청주 견적' };
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#editor');
 const form = document.querySelector('#editor-form');
 const notice = document.querySelector('#notice');
 const won = new Intl.NumberFormat('ko-KR');
-const filters = { schedule: 'all', vendor: VENDOR_TYPES[0], guestSide: '', guestStatus: '', guestQuery: '' };
-const selectedVendors = new Set();
+const filters = { schedule: 'all', vendor: VENDOR_TYPES[0], vendorQuery: '', guestSide: '', guestStatus: '', guestQuery: '' };
 let storageProblem = '';
 let realPlan = newPlan();
 try {
@@ -23,6 +23,7 @@ let demo = false;
 let submitEditor;
 let dialogTrigger;
 let noticeTimer;
+let estimateGuests = '200';
 
 function safe(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -30,6 +31,10 @@ function safe(value = '') {
 
 function currency(amount) {
   return won.format(amount || 0) + '원';
+}
+
+function priceRange([low, high]) {
+  return low === high ? currency(low) : `${won.format(low)}~${currency(high)}`;
 }
 
 function showDate(date) {
@@ -103,21 +108,25 @@ function taskDate(task) {
 function home() {
   const payment = paymentSummary(plan.budgets);
   const guests = guestSummary(plan.guests);
-  const upcoming = runningTasks().slice(0, 3);
-  const completed = plan.tasks.length - runningTasks().length;
+  const openTasks = runningTasks();
+  const upcoming = openTasks.slice(0, 3);
+  const completed = plan.tasks.length - openTasks.length;
   const progress = plan.tasks.length ? Math.round(100 * completed / plan.tasks.length) : 0;
   const tasks = upcoming.map(task => `<li><div><strong>${safe(task.title)}</strong>${taskDate(task)}</div>${stateTag(task.category)}</li>`).join('');
+  const overduePayment = payment.next?.due < localDate();
   const paymentBody = payment.next
-    ? `<p class="metric">${currency(payment.next.amount)}</p><p>${safe(payment.next.item)} · ${safe(payment.next.name)}</p><p class="muted">${showDate(payment.next.due)} 납부 예정</p>`
+    ? `<p class="metric">${currency(payment.next.amount)}</p><p>${safe(payment.next.item)} · ${safe(payment.next.name)}</p><p class="${overduePayment ? 'attention' : 'muted'}">${showDate(payment.next.due)} ${overduePayment ? '· 기한 지남' : '납부 예정'}</p>`
     : empty('예산에 납부 금액과 날짜를 입력하면 여기에서 확인할 수 있어요.');
   return `
     ${heading('우리 결혼 준비', '예식일까지 챙길 일과 비용을 한곳에서 확인하세요.')}
     <section class="hero" aria-label="예식일과 준비 현황">
-      <div>
-        <p class="hero-label">우리의 예식일</p>
-        <p class="hero-date">${plan.date ? weddingLabel(plan.date) : 'D-Day'}</p>
-        <p class="hero-copy">${plan.date ? showDate(plan.date) : '날짜를 정하면 준비 일정이 자동으로 만들어져요.'}</p>
-        ${actionButton(plan.date ? '예식일 변경' : '예식일 설정', 'date', '', 'button hero-button')}
+      <div class="hero-summary">
+        <div><p class="hero-label">우리의 예식일</p>
+          <p class="hero-date">${plan.date ? weddingLabel(plan.date) : 'D-Day'}</p>
+        </div>
+        <div class="hero-details"><p class="hero-copy">${plan.date ? showDate(plan.date) : '날짜를 정하면 준비 일정이 자동으로 만들어져요.'}</p>
+          ${actionButton(plan.date ? '예식일 변경' : '예식일 설정', 'date', '', 'button hero-button compact')}
+        </div>
       </div>
       <div class="hero-progress">
         <div><span>준비 진행률</span><strong>${progress}%</strong></div>
@@ -141,11 +150,18 @@ function schedule() {
     </label>
     <div class="record-actions">${stateTag(task.category)}${actionButton('수정', 'task', task.id, 'button secondary compact', `aria-label="일정 수정: ${safe(task.title)}"`)}</div>
   </li>`).join('');
+  const firstRun = !plan.date && !plan.tasks.length;
+  const setup = `<div class="schedule-setup">
+    <h2>첫 준비 일정을 만들어 보세요</h2>
+    <p>${firstRun ? '예식일을 정하면 웨딩홀 예약, 상견례, 스드메, 청첩장 준비 일정을 자동으로 채워 드려요.' : '예식일을 정하면 기본 일정을 추가할 수 있어요.'}</p>
+    <div class="setup-actions">${actionButton('예식일 설정', 'date', '', 'button primary')}${firstRun ? actionButton('할 일 직접 추가', 'task') : ''}</div>
+  </div>`;
+  if (firstRun) return heading('일정', '웨딩 준비에 필요한 할 일을 한곳에서 챙기세요.') + setup;
   return heading('일정', '예식일부터 역산한 할 일과 직접 추가한 준비 일정을 관리하세요.', actionButton('일정 추가', 'task', '', 'button primary')) +
     `<div class="toolbar" aria-label="일정 필터">${[['all', '전체'], ['open', '할 일'], ['done', '완료']].map(([value, label]) =>
       actionButton(label, 'task-filter', value, 'button filter', `aria-pressed="${filters.schedule === value}"`)).join('')}</div>` +
-    panel('준비 체크리스트', list ? `<ul class="list">${list}</ul>` : empty(plan.tasks.length ? '이 상태에 해당하는 일정이 없어요.' : '예식일을 정하면 기본 일정이 만들어져요.')) +
-    (!plan.date ? `<div class="inline-action">${actionButton('예식일 설정', 'date')}</div>` : '');
+    panel('준비 체크리스트', list ? `<ul class="list">${list}</ul>` : empty(plan.tasks.length ? '이 상태에 해당하는 일정이 없어요.' : '예식일까지 직접 챙길 할 일을 추가해 보세요.')) +
+    (!plan.date ? setup : '');
 }
 
 function budget() {
@@ -173,28 +189,107 @@ function selectOptions(choices, selected, all) {
   return options.map(([value, label]) => `<option value="${safe(value)}" ${selected === value ? 'selected' : ''}>${safe(label)}</option>`).join('');
 }
 
-function vendors() {
-  const candidates = plan.vendors.filter(vendor => vendor.type === filters.vendor);
-  const compared = candidates.filter(vendor => selectedVendors.has(vendor.id));
-  const catalog = candidates.map(vendor => `<li class="record">
-    <label class="check-row"><input type="checkbox" data-action="compare" data-id="${safe(vendor.id)}" ${selectedVendors.has(vendor.id) ? 'checked' : ''}
-      ${compared.length >= 3 && !selectedVendors.has(vendor.id) ? 'disabled' : ''}>
+function vendorCandidates() {
+  return plan.vendors.filter(vendor => vendor.type === filters.vendor);
+}
+
+function vendorList(candidates, compared) {
+  const query = filters.vendorQuery.trim().toLocaleLowerCase('ko');
+  const matches = query ? candidates.filter(vendor => [vendor.name, vendor.included, vendor.pros, vendor.cons]
+    .some(value => value?.toLocaleLowerCase('ko').includes(query))) : candidates;
+  const selected = new Set(compared.map(vendor => vendor.id));
+  const catalog = matches.map(vendor => `<li class="record">
+    <label class="check-row"><input type="checkbox" data-action="compare" data-id="${safe(vendor.id)}" ${selected.has(vendor.id) ? 'checked' : ''}
+      ${compared.length >= 3 && !selected.has(vendor.id) ? 'disabled' : ''}>
       <span><strong>${safe(vendor.name)}</strong><span class="muted">예상 합계 ${currency(vendor.quote + vendor.extras)}</span></span>
     </label>${actionButton('수정', 'vendor', vendor.id, 'button secondary compact', `aria-label="업체 수정: ${safe(vendor.name)}"`)}
   </li>`).join('');
+  if (catalog) return `<ul class="list">${catalog}</ul>`;
+  return empty(candidates.length ? '검색 조건에 맞는 업체가 없어요.' : '이 유형에 등록한 업체가 없어요. 첫 상담 기록을 추가해 보세요.');
+}
+
+function vendors() {
+  const candidates = vendorCandidates();
+  const compared = candidates.filter(vendor => plan.vendorSelections.includes(vendor.id));
   const rows = [
     ['견적', vendor => currency(vendor.quote)], ['추가 비용', vendor => currency(vendor.extras)],
     ['예상 합계', vendor => currency(vendor.quote + vendor.extras)], ['포함 항목', vendor => vendor.included || '미입력'],
     ['장점', vendor => vendor.pros || '미입력'], ['확인할 점', vendor => vendor.cons || '미입력'],
   ];
-  const table = compared.length >= 2 ? `<div class="table-wrap"><table class="comparison"><thead><tr><th scope="col">비교 항목</th>${
+  const table = compared.length >= 2 ? `<div class="comparison">
+    <table class="comparison-table"><thead><tr><th scope="col">비교 항목</th>${
     compared.map(vendor => `<th scope="col">${safe(vendor.name)}</th>`).join('')}</tr></thead><tbody>${
-    rows.map(([label, value]) => `<tr><th scope="row">${label}</th>${compared.map(vendor => `<td>${safe(value(vendor))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    rows.map(([label, getValue]) => `<tr><th scope="row">${label}</th>${compared.map(vendor => `<td>${safe(getValue(vendor))}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <div class="comparison-mobile">${rows.map(([label, getValue]) => `<section class="comparison-item">
+      <h3>${label}</h3><dl>${compared.map(vendor => `<div><dt>${safe(vendor.name)}</dt><dd>${safe(getValue(vendor))}</dd></div>`).join('')}</dl>
+    </section>`).join('')}</div>
+  </div>`
     : empty('같은 유형의 업체를 2~3곳 선택하면 견적과 상담 내용을 비교할 수 있어요.');
   return heading('업체 비교', '상담에서 받은 견적과 추가 비용을 한눈에 비교하세요.', actionButton('업체 추가', 'vendor', '', 'button primary')) +
-    `<div class="toolbar"><label>업체 유형 <select id="vendor-type">${selectOptions(VENDOR_TYPES, filters.vendor)}</select></label></div>` +
-    panel('업체 후보', catalog ? `<ul class="list">${catalog}</ul>` : empty('이 유형에 등록한 업체가 없어요. 첫 상담 기록을 추가해 보세요.'), stateTag(compared.length + ' / 3곳 선택')) +
-    `<div class="stack">${panel('견적 비교', table)}</div>`;
+    '<p class="quote-guide-link"><a class="text-link" href="#cheongju">청주 웨딩홀 공개 견적 계산하기</a></p>' +
+    `<div class="toolbar vendor-toolbar">
+      <label>업체 유형 <select id="vendor-type">${selectOptions(VENDOR_TYPES, filters.vendor)}</select></label>
+      <label>업체 검색 <input id="vendor-query" type="search" value="${safe(filters.vendorQuery)}" placeholder="업체 이름 또는 상담 내용" autocomplete="off"></label>
+    </div>` +
+    panel('업체 후보', `<div id="vendor-results" aria-live="polite">${vendorList(candidates, compared)}</div>`,
+      `<div class="record-actions">${stateTag(compared.length + ' / 3곳 선택')}${
+        compared.length >= 2 ? actionButton('비교표로 이동', 'jump-to-quotes', '', 'button secondary compact') : ''
+      }</div>`) +
+    `<section class="panel stack" aria-labelledby="quote-heading">
+      <div class="panel-title"><h2 id="quote-heading" tabindex="-1">견적 비교</h2></div>${table}
+    </section>`;
+}
+
+function sourceLink(url, label) {
+  return `<a class="text-link" href="${safe(url)}" target="_blank" rel="noopener noreferrer">${safe(label)}</a>`;
+}
+
+function venueCards() {
+  return cheongjuVenues.map(venue => {
+    const result = estimateVenue(venue, Number(estimateGuests));
+    const selected = plan.vendors.some(vendor => vendor.referenceId === venue.id);
+    const decor = venue.decor === null ? '미공개' : venue.decor ? currency(venue.decor) : '포함';
+    const booking = venue.meal
+      ? stats([['1인 식대', priceRange(venue.meal)], ['대관료', priceRange(venue.rental)],
+        ['보증인원 기준', venue.guarantee + '명'], ['기본 장식', decor]])
+      : '';
+    const calculation = result ? `<div class="quote-total">
+      <span>${venue.decor === null ? '공개 항목 소계' : '예상 예식장 비용'} · ${result.billable}명분</span>
+      <strong data-venue-total="${venue.id}">${priceRange(result.total)}</strong>
+      ${result.billable > Number(estimateGuests) ? '<small>예상 식사 인원보다 보증인원이 많아 보증인원으로 계산했어요.</small>' : ''}
+    </div>` : '';
+    return `<article class="panel venue-card" data-venue="${venue.id}">
+      <div class="panel-title"><div><h2>${venue.name}</h2><p class="muted">${venue.district} · ${venue.hall}</p></div>${stateTag(venue.basis)}</div>
+      ${booking}
+      ${calculation}
+      <p class="venue-terms">${venue.terms}</p>
+      ${venue.extra ? `<details><summary>다른 출처의 조건 보기</summary><p>${venue.extra.text}</p>${sourceLink(venue.extra.url, venue.extra.label)}</details>` : ''}
+      <div class="venue-footer">
+        <div><span class="muted">${venue.date ? showDate(venue.date) + ' 공개' : showDate(checkedOn) + ' 확인'}</span>${sourceLink(venue.url, venue.sourceName)}</div>
+        ${result || selected ? actionButton(selected ? '저장한 후보 보기' : '내 후보에 담기', 'save-venue-reference', venue.id, 'button secondary compact') : ''}
+      </div>
+    </article>`;
+  }).join('');
+}
+
+function cheongju() {
+  return heading('청주 웨딩홀 견적', '예상 식사 인원을 바꿔 식대, 보증인원, 대관료를 같은 기준으로 살펴보세요.') +
+    `<section class="panel quote-controls" aria-label="웨딩홀 견적 계산 조건">
+      <label for="estimate-guests">예상 식사 인원</label>
+      <div class="guest-stepper">
+        <input id="estimate-guests" type="number" inputmode="numeric" min="1" max="999" step="1" value="${safe(estimateGuests)}" required aria-describedby="quote-formula quote-error">
+        <span>명</span>
+        ${[150, 200, 250, 300].map(guests => actionButton(guests + '명', 'estimate-preset', guests, 'button secondary compact')).join('')}
+      </div>
+      <p id="quote-error" class="attention" role="status" hidden>1~999 사이의 정수로 입력해 주세요.</p>
+      <p id="quote-formula">1인 식대 × (예상 식사 인원과 보증인원 중 큰 수) + 대관료 + 별도 기본 장식비</p>
+      <p class="muted">공개 가격의 양 끝값으로 계산한 참고 범위예요. 홀, 시간대, 할인, 초과 식대, 선택품목에 따라 실제 계약액이 달라질 수 있어요.</p>
+    </section>
+    <div id="venue-results" class="venue-grid">${venueCards()}</div>
+    <section class="panel quote-method"><h2>자료 출처</h2>
+      <p>업체마다 공개 조건이 달라 카드별 출처를 표시했어요. 계약 후기는 해당 예식의 조건을 보여주는 별도 사례예요.</p>
+      <div class="venue-footer">${sourceLink(priceBoard, '한국소비자원 참가격 · 충청·세종')}${sourceLink(comparisonArticle, '티스토리 · 청주 웨딩홀 비교 글')}</div>
+    </section>`;
 }
 
 function guestList() {
@@ -222,7 +317,7 @@ function guests() {
     </div>` + panel('하객 명단', `<div id="guest-results" aria-live="polite">${guestList()}</div>`);
 }
 
-const screens = { home, schedule, budget, vendors, guests };
+const screens = { home, schedule, budget, vendors, guests, cheongju };
 
 function render() {
   const route = getRoute();
@@ -287,24 +382,29 @@ function editorError(error) {
   target.textContent = error.message;
 }
 
-function recordEditor(type, id) {
+function recordEditor(type, id, draft) {
   const collection = { task: 'tasks', budget: 'budgets', vendor: 'vendors', guest: 'guests' }[type];
   const record = plan[collection].find(item => item.id === id);
   const remove = record ? () => {
     const next = { ...plan, [collection]: plan[collection].filter(item => item.id !== id) };
     if (record.template) next.removedTemplates = [...plan.removedTemplates, record.template];
+    if (type === 'vendor') next.vendorSelections = next.vendorSelections.filter(selected => selected !== id);
     save(next, '기록을 삭제했어요.');
-    selectedVendors.delete(id);
   } : null;
   const put = (data, nextVendorType = '') => {
-    const item = { ...record, ...data, id: record?.id ?? crypto.randomUUID() };
+    const item = { ...draft, ...record, ...data, id: record?.id ?? crypto.randomUUID() };
     const next = record ? plan[collection].map(previous => previous.id === id ? item : previous) : [...plan[collection], item];
-    save({ ...plan, [collection]: next }, '기록을 저장했어요.');
-    if (nextVendorType && filters.vendor !== nextVendorType) {
+    const updated = { ...plan, [collection]: next };
+    if (record && nextVendorType && record.type !== nextVendorType) {
+      updated.vendorSelections = updated.vendorSelections.filter(selected => selected !== id);
+    }
+    save(updated, '기록을 저장했어요.');
+    if (nextVendorType && (filters.vendor !== nextVendorType || filters.vendorQuery)) {
       filters.vendor = nextVendorType;
-      selectedVendors.clear();
+      filters.vendorQuery = '';
       render();
     }
+    if (draft) location.hash = 'vendors';
   };
   if (type === 'task') {
     editor(record ? '일정 수정' : '일정 추가', field('할 일', 'title', record?.title) +
@@ -326,14 +426,15 @@ function recordEditor(type, id) {
           due: value(data, 'due' + index), paid: Number(value(data, 'amount' + index)) > 0 && data.has('paid' + index) })),
       }), remove);
   } else if (type === 'vendor') {
-    editor(record ? '업체 수정' : '업체 추가', field('업체 이름', 'name', record?.name) +
-      pick('유형', 'type', VENDOR_TYPES, record?.type || filters.vendor) +
-      `<div class="two-fields">${money('견적 (원)', 'quote', record?.quote)}${money('추가 비용 (원)', 'extras', record?.extras)}</div>` +
-      memo('포함 항목', 'included', record?.included) + memo('장점', 'pros', record?.pros) + memo('확인할 점', 'cons', record?.cons),
+    const initial = record ?? draft;
+    editor(record ? '업체 수정' : '업체 추가', field('업체 이름', 'name', initial?.name) +
+      pick('유형', 'type', VENDOR_TYPES, initial?.type || filters.vendor) +
+      `<div class="two-fields">${money('견적 (원)', 'quote', initial?.quote)}${money('추가 비용 (원)', 'extras', initial?.extras)}</div>` +
+      memo('포함 항목', 'included', initial?.included) + memo('장점', 'pros', initial?.pros) + memo('확인할 점', 'cons', initial?.cons),
       data => put({
         name: required(data, 'name', '업체 이름'), type: value(data, 'type'), quote: Number(value(data, 'quote')),
         extras: Number(value(data, 'extras')), included: value(data, 'included'), pros: value(data, 'pros'), cons: value(data, 'cons'),
-      }, value(data, 'type')), remove);
+      }, value(data, 'type')), remove, draft ? '계산한 공개 가격 범위의 하한을 채웠어요. 실제 상담 견적을 받았다면 저장 전에 금액을 수정하세요.' : '');
   } else {
     editor(record ? '하객 수정' : '하객 추가', field('이름', 'name', record?.name) +
       `<div class="two-fields">${pick('구분', 'side', SIDES, record?.side || '공통')}${field('관계', 'group', record?.group, 'maxlength="40" placeholder="친구, 직장, 가족 등"')}</div>` +
@@ -366,13 +467,39 @@ function toggleDemo(enabled) {
   plan = enabled ? demoPlan() : realPlan;
   filters.schedule = 'all';
   filters.vendor = VENDOR_TYPES[0];
+  filters.vendorQuery = '';
   filters.guestSide = '';
   filters.guestStatus = '';
   filters.guestQuery = '';
-  selectedVendors.clear();
   if (getRoute() !== 'home') location.hash = 'home';
   render();
   main.focus();
+}
+
+function updateVenueEstimates(input) {
+  estimateGuests = input.value;
+  const error = document.querySelector('#quote-error');
+  error.hidden = input.validity.valid;
+  input.setAttribute('aria-invalid', String(!error.hidden));
+  document.querySelector('#venue-results').innerHTML = venueCards();
+}
+
+function useVenueReference(id) {
+  const savedVendor = plan.vendors.find(vendor => vendor.referenceId === id);
+  if (savedVendor) {
+    filters.vendor = savedVendor.type;
+    filters.vendorQuery = '';
+    location.hash = 'vendors';
+    return;
+  }
+  const venue = cheongjuVenues.find(entry => entry.id === id);
+  const result = venue && estimateVenue(venue, Number(estimateGuests));
+  if (!result) return;
+  recordEditor('vendor', '', {
+    referenceId: id, type: '웨딩홀', name: `${venue.name} ${venue.hall}`,
+    quote: result.base[0], extras: result.extras, included: venue.terms,
+    cons: `공개 자료 참고액 ${priceRange(result.total)} (${result.billable}명분). ${venue.sourceName} · ${showDate(venue.date || checkedOn)}. 실제 상담 견적과 포함 항목 재확인.`,
+  });
 }
 
 document.addEventListener('click', event => {
@@ -395,6 +522,16 @@ document.addEventListener('click', event => {
     toggleDemo(action === 'demo');
   } else if (action === 'close') {
     dialog.close();
+  } else if (action === 'estimate-preset') {
+    const input = document.querySelector('#estimate-guests');
+    input.value = id;
+    updateVenueEstimates(input);
+  } else if (action === 'save-venue-reference') {
+    useVenueReference(id);
+  } else if (action === 'jump-to-quotes') {
+    const heading = document.querySelector('#quote-heading');
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
   } else if (action === 'task-filter') {
     filters.schedule = id;
     render();
@@ -415,13 +552,23 @@ document.addEventListener('change', event => {
       notify(error.message);
     }
   } else if (action === 'compare') {
-    if (input.checked && selectedVendors.size < 3) selectedVendors.add(id);
-    if (!input.checked) selectedVendors.delete(id);
-    render();
-    document.querySelector(`[data-action="compare"][data-id="${CSS.escape(id)}"]`)?.focus();
+    const current = plan.vendorSelections;
+    const compared = vendorCandidates().filter(vendor => current.includes(vendor.id));
+    if (input.checked && compared.length >= 3) {
+      input.checked = false;
+      return;
+    }
+    const vendorSelections = input.checked ? [...current, id] : current.filter(selected => selected !== id);
+    try {
+      save({ ...plan, vendorSelections }, input.checked ? '비교 후보에 추가했어요.' : '비교 후보에서 뺐어요.');
+      document.querySelector(`[data-action="compare"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    } catch (error) {
+      input.checked = !input.checked;
+      notify(error.message);
+    }
   } else if (input.id === 'vendor-type') {
     filters.vendor = input.value;
-    selectedVendors.clear();
+    filters.vendorQuery = '';
     render();
     document.querySelector('#vendor-type').focus();
   } else if (input.id === 'guest-side' || input.id === 'guest-status') {
@@ -431,7 +578,14 @@ document.addEventListener('change', event => {
 });
 
 document.addEventListener('input', event => {
-  if (event.target.id === 'guest-query') {
+  if (event.target.id === 'estimate-guests') {
+    updateVenueEstimates(event.target);
+  } else if (event.target.id === 'vendor-query') {
+    filters.vendorQuery = event.target.value;
+    const candidates = vendorCandidates();
+    const compared = candidates.filter(vendor => plan.vendorSelections.includes(vendor.id));
+    document.querySelector('#vendor-results').innerHTML = vendorList(candidates, compared);
+  } else if (event.target.id === 'guest-query') {
     filters.guestQuery = event.target.value;
     document.querySelector('#guest-results').innerHTML = guestList();
   }

@@ -1,0 +1,14 @@
+{
+  "name": "our-wedding-planner-video",
+  "private": true,
+  "scripts": {
+    "process": "remotion render src/index.jsx Process out/process.mp4 --public-dir ../screenshots --concurrency=2",
+    "trailer": "remotion render src/index.jsx Trailer out/trailer.mp4 --public-dir ../screenshots --concurrency=2"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.549"
+  }
+}

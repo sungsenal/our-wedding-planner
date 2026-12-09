@@ -169,6 +169,12 @@ textarea { resize: vertical; }
 .venue-footer a { text-decoration: underline; white-space: normal; }
 .quote-method h2 { font-size: 1.1rem; }
 .quote-method p { margin-block: 6px 10px; }
+.guest-overview { display: grid; gap: 13px; }
+.invitation-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 9px 15px; }
+.invitation-actions p { min-width: 0; overflow-wrap: anywhere; }
+.invitation-actions .muted { display: block; font-size: .875rem; }
+.invitation-actions .record-actions { justify-content: flex-start; }
+.invitation-copy { display: grid; gap: 5px; margin-top: 10px; }
 
 dialog { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); width: min(560px, calc(100% - 25px)); padding: 21px; max-height: calc(100dvh - 24px); }
 dialog::backdrop { background: #2d1923a8; }

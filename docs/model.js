@@ -49,7 +49,17 @@ export function weddingLabel(date, today = localDate()) {
 }
 
 export function newPlan() {
-  return { version: 1, date: '', totalBudget: 0, tasks: [], removedTemplates: [], budgets: [], vendors: [], vendorSelections: [], guests: [] };
+  return { version: 1, date: '', totalBudget: 0, tasks: [], removedTemplates: [], budgets: [], vendors: [], vendorSelections: [], guests: [], invitationUrl: '' };
+}
+
+export function normalizeInvitationUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048 ? url.href : '';
+  } catch {
+    return '';
+  }
 }
 
 export function readPlan(storage) {
@@ -60,7 +70,11 @@ export function readPlan(storage) {
     !['tasks', 'removedTemplates', 'budgets', 'vendors', 'guests'].every(key => Array.isArray(plan[key]))) {
     throw new Error('저장된 기록 형식을 읽을 수 없습니다.');
   }
-  return { ...plan, vendorSelections: Array.isArray(plan.vendorSelections) ? plan.vendorSelections : [] };
+  return {
+    ...plan,
+    vendorSelections: Array.isArray(plan.vendorSelections) ? plan.vendorSelections : [],
+    invitationUrl: normalizeInvitationUrl(plan.invitationUrl),
+  };
 }
 
 export function scheduleForDate(plan, date) {

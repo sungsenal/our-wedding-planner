@@ -1,6 +1,7 @@
 import {
   STORAGE_KEY, CATEGORIES, VENDOR_TYPES, SIDES, RSVP, PAYMENT_NAMES, newPlan, readPlan,
   dateValue, localDate, weddingLabel, scheduleForDate, sortByDue, paymentSummary, guestSummary, demoPlan,
+  normalizeInvitationUrl,
 } from './model.js';
 import { checkedOn, priceBoard, comparisonArticle, cheongjuVenues, estimateVenue } from './cheongju.js';
 
@@ -305,11 +306,30 @@ function guestList() {
   return list ? `<ul class="list">${list}</ul>` : empty(plan.guests.length ? '검색 조건에 맞는 하객이 없어요.' : '첫 하객을 추가하면 청첩장 전달과 참석 여부를 관리할 수 있어요.');
 }
 
+function invitationPanel() {
+  const url = plan.invitationUrl;
+  const edit = actionButton(url ? '링크 변경' : '링크 등록', 'invitation', '', 'button secondary compact');
+  if (!url) {
+    return panel('모바일 청첩장', '<p class="muted">발급받은 모바일 청첩장 링크를 등록하면 하객에게 전달할 때 바로 복사할 수 있어요.</p>', edit);
+  }
+  const host = new URL(url).hostname;
+  return panel('모바일 청첩장', `<div class="invitation-actions">
+    <p><strong>${safe(host)}</strong><span class="muted">이 브라우저에 저장된 청첩장</span></p>
+    <div class="record-actions">
+      <a class="button secondary compact" href="${safe(url)}" target="_blank" rel="noopener noreferrer">청첩장 열기</a>
+      ${actionButton('링크 복사', 'copy-invitation', '', 'button primary compact')}
+    </div>
+  </div>
+  <label class="invitation-copy" hidden>복사할 청첩장 링크<input type="url" id="invitation-copy" value="${safe(url)}" readonly></label>`, edit);
+}
+
 function guests() {
   const summary = guestSummary(plan.guests);
   return heading('하객', '청첩장 전달, 참석 응답, 식사 인원과 답례 여부를 관리하세요.', actionButton('하객 추가', 'guest', '', 'button primary')) +
-    panel('하객 현황', stats([['전체', summary.total + '명'], ['참석', summary.attending + '명'], ['응답 대기', summary.waiting + '명'],
-      ['식사 인원', summary.meals + '명'], ['축의금 합계', currency(summary.gift)]])) +
+    `<div class="guest-overview">${invitationPanel()}${
+      panel('하객 현황', stats([['전체', summary.total + '명'], ['참석', summary.attending + '명'], ['응답 대기', summary.waiting + '명'],
+        ['식사 인원', summary.meals + '명'], ['축의금 합계', currency(summary.gift)]]))
+    }</div>` +
     `<div class="toolbar guest-toolbar">
       <label>이름 검색 <input id="guest-query" type="search" value="${safe(filters.guestQuery)}" placeholder="하객 이름" autocomplete="off"></label>
       <label>구분 <select id="guest-side">${selectOptions(SIDES, filters.guestSide, '전체')}</select></label>
@@ -380,6 +400,33 @@ function editorError(error) {
   const target = document.querySelector('#form-error');
   target.hidden = false;
   target.textContent = error.message;
+}
+
+function invitationEditor() {
+  const remove = plan.invitationUrl ? () => save({ ...plan, invitationUrl: '' }, '청첩장 링크를 삭제했어요.') : null;
+  editor('모바일 청첩장 링크', field('청첩장 주소', 'invitation-url', plan.invitationUrl,
+    'required maxlength="2048" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…"', 'url'),
+  data => {
+    const invitationUrl = normalizeInvitationUrl(value(data, 'invitation-url'));
+    if (!invitationUrl) throw new Error('https://로 시작하는 청첩장 주소를 입력해 주세요.');
+    save({ ...plan, invitationUrl }, '청첩장 링크를 저장했어요.');
+  }, remove, '업체에서 받은 주소를 붙여 넣으세요. 링크는 이 브라우저의 내 플랜에 저장돼요.', '링크 삭제');
+}
+
+async function copyInvitation() {
+  const url = plan.invitationUrl;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    notify('청첩장 링크를 복사했어요.');
+  } catch {
+    const input = document.querySelector('#invitation-copy');
+    if (!input || input.value !== url) return;
+    input.closest('label').hidden = false;
+    input.focus();
+    input.select();
+    notify('선택된 주소를 복사해 주세요.');
+  }
 }
 
 function recordEditor(type, id, draft) {
@@ -518,6 +565,10 @@ document.addEventListener('click', event => {
     });
   } else if (['task', 'budget', 'vendor', 'guest'].includes(action)) {
     recordEditor(action, id);
+  } else if (action === 'invitation') {
+    invitationEditor();
+  } else if (action === 'copy-invitation') {
+    void copyInvitation();
   } else if (action === 'demo' || action === 'exit-demo') {
     toggleDemo(action === 'demo');
   } else if (action === 'close') {

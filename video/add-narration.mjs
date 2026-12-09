@@ -14,7 +14,7 @@ const result = spawnSync(encoder, [
   '-hide_banner', '-v', 'error', '-n',
   '-i', video, '-i', resolve(recording),
   '-map', '0:v:0', '-map', '1:a:0',
-  '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k',
+  '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000',
   '-af', 'highpass=f=75,loudnorm=I=-16:TP=-1.5:LRA=11,apad',
   '-shortest', '-movflags', '+faststart', output,
 ], { stdio: 'inherit' });

@@ -192,6 +192,14 @@ textarea { resize: vertical; }
 .guest-meeting-fields { display: grid; gap: 8px; }
 .guest-record .guest-meta { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .guest-meta > span { white-space: nowrap; }
+.guest-report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 13px; }
+.guest-report-scroll { overflow-x: auto; }
+.guest-report { width: 100%; min-width: 320px; border-collapse: collapse; font-size: .82rem; }
+.guest-report th, .guest-report td { text-align: right; white-space: nowrap; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.guest-report th:first-child { text-align: left; }
+.guest-report thead th { color: var(--accent-dark); }
+.guest-report td:last-child { font-weight: 750; }
+.guest-report-note { margin: 9px 0; color: var(--muted); font-size: .875rem; }
 .vendor-photo-preview { display: block; max-width: 100%; max-height: 65dvh; margin-inline: auto; object-fit: contain; border-radius: 8px; }
 
 dialog { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); width: min(560px, calc(100% - 25px)); padding: 21px; max-height: calc(100dvh - 24px); }

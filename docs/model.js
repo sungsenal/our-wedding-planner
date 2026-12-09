@@ -3,6 +3,8 @@ export const CATEGORIES = ['웨딩홀', '스드메', '본식 스냅', '예물·�
 export const VENDOR_TYPES = ['웨딩홀', '스튜디오', '드레스', '메이크업', '스드메 패키지', '본식 스냅', '기타'];
 export const SIDES = ['신부측', '신랑측', '공통'];
 export const RSVP = ['응답 대기', '참석', '불참'];
+export const INVITATION_KINDS = ['미정', '종이', '모바일', '둘 다'];
+export const ACTUAL_RSVP = ['미기록', '참석', '불참'];
 export const PAYMENT_NAMES = ['계약금', '중도금', '잔금'];
 export const QUOTE_BASES = ['공개 참고액', '상담 견적', '계약 확정액'];
 
@@ -50,7 +52,7 @@ export function weddingLabel(date, today = localDate()) {
 }
 
 export function newPlan() {
-  return { version: 1, date: '', totalBudget: 0, tasks: [], removedTemplates: [], budgets: [], vendors: [], vendorSelections: [], guests: [], invitationUrl: '', funding: { brideSupport: 0, groomSupport: 0, bridePercent: 50 } };
+  return { version: 1, date: '', totalBudget: 0, tasks: [], removedTemplates: [], budgets: [], vendors: [], vendorSelections: [], guests: [], invitationUrl: '', funding: { brideSupport: 0, groomSupport: 0, bridePercent: 50 }, mealSettings: { adult: 0, child: 0, guarantee: 0, bridePaid: 0, groomPaid: 0, commonPaid: 0 } };
 }
 
 export function normalizeInvitationUrl(value) {
@@ -76,6 +78,7 @@ export function readPlan(storage) {
     vendorSelections: Array.isArray(plan.vendorSelections) ? plan.vendorSelections : [],
     invitationUrl: normalizeInvitationUrl(plan.invitationUrl),
     funding: { ...newPlan().funding, ...plan.funding },
+    mealSettings: { ...newPlan().mealSettings, ...plan.mealSettings },
   };
 }
 
@@ -121,9 +124,34 @@ export function guestSummary(guests) {
     total: guests.length,
     attending: guests.filter(guest => guest.rsvp === '참석').length,
     waiting: guests.filter(guest => guest.rsvp === '응답 대기').length,
-    meals: guests.filter(guest => guest.rsvp === '참석').reduce((total, guest) => total + guest.meals, 0),
+    meals: guests.filter(guest => guest.rsvp === '참석').reduce((total, guest) => total + guest.meals + (guest.children ?? 0), 0),
     gift: guests.reduce((total, guest) => total + guest.gift, 0),
   };
+}
+
+export function weddingGuestReport(guests, settings) {
+  const sides = ['신랑측', '신부측', '공통'];
+  const paid = [settings.groomPaid, settings.bridePaid, settings.commonPaid];
+  const reports = sides.map((side, index) => {
+    const report = { invited: 0, adults: 0, children: 0, estimated: 0, paper: 0, actual: 0, absent: 0, paid: paid[index], gift: 0 };
+    for (const guest of guests.filter(guest => guest.side === side)) {
+      report.invited += 1;
+      const children = guest.children ?? 0;
+      const expected = guest.meals + children;
+      if (guest.rsvp === '참석') {
+        report.adults += guest.meals;
+        report.children += children;
+      }
+      report.paper += guest.paperInvites ?? (['종이', '둘 다'].includes(guest.invitationKind) ? 1 : 0);
+      if (guest.actualStatus === '참석') report.actual += guest.actualGuests ?? Math.max(1, expected);
+      if (guest.actualStatus === '불참') report.absent += Math.max(1, expected);
+      report.gift += guest.gift;
+    }
+    report.estimated = report.adults * settings.adult + report.children * settings.child;
+    return report;
+  });
+  const total = Object.fromEntries(Object.keys(reports[0]).map(key => [key, reports.reduce((sum, report) => sum + report[key], 0)]));
+  return { reports, total };
 }
 
 export function demoPlan(today = localDate()) {

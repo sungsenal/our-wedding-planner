@@ -1,10 +1,10 @@
 import {
   STORAGE_KEY, CATEGORIES, VENDOR_TYPES, SIDES, RSVP, PAYMENT_NAMES, newPlan, readPlan,
   dateValue, localDate, weddingLabel, scheduleForDate, sortByDue, paymentSummary, guestSummary, demoPlan,
-  normalizeInvitationUrl, QUOTE_BASES, costProjection, fundingSummary,
-} from './model.js?v=20261209-flow';
+  normalizeInvitationUrl, QUOTE_BASES, costProjection, fundingSummary, ACTUAL_RSVP, INVITATION_KINDS, weddingGuestReport,
+} from './model.js?v=20261209-guests';
 import { checkedOn, priceBoard, comparisonArticle, cheongjuVenues, estimateVenue } from './cheongju.js';
-import { guestSheet, guestSheetKey, parseGuestSheet } from './guest-sheet.js?v=20261209-flow';
+import { guestSheet, guestSheetKey, parseGuestSheet } from './guest-sheet.js?v=20261209-guests';
 
 const routes = { home: '홈', schedule: '일정', budget: '예산', vendors: '업체 비교', guests: '하객', cheongju: '청주 견적' };
 const guestFilters = { 'guest-side': 'guestSide', 'guest-status': 'guestStatus', 'guest-follow-up': 'guestFollowUp', 'guest-meeting': 'guestMeeting' };
@@ -323,7 +323,9 @@ function guestList() {
     && (!query || guest.name.toLocaleLowerCase('ko').includes(query))).map(guest => `<li class="record guest-record">
     <div><strong>${safe(guest.name)}</strong><span class="muted">${safe(guest.side)} · ${safe(guest.group)}</span>
       ${guest.meeting ? `<span class="muted">${safe(guest.meeting)}${guest.meetingDate ? ' · ' + showDate(guest.meetingDate) : ''}${guest.meetingPlace ? ' · ' + safe(guest.meetingPlace) : ''}</span>` : ''}
-      ${guest.meals || guest.gift ? `<span class="muted guest-meta"><span>식사 ${guest.meals}명</span><span>축의금 ${currency(guest.gift)}</span></span>` : ''}
+      ${guest.meals || guest.children || guest.gift ? `<span class="muted guest-meta"><span>대인 ${guest.meals}명 · 소인 ${guest.children ?? 0}명</span><span>축의금 ${currency(guest.gift)}</span></span>` : ''}
+      ${guest.invitationKind && guest.invitationKind !== '미정' ? `<span class="muted">청첩장 · ${safe(guest.invitationKind)}</span>` : ''}
+      ${guest.actualStatus && guest.actualStatus !== '미기록' ? `<span class="muted">예식 후 · ${safe(guest.actualStatus)}</span>` : ''}
     </div>
     <div class="record-actions">${stateTag(guest.rsvp, guest.rsvp === '참석' ? 'success' : '')}<span class="muted">${guest.invited ? '청첩장 전달' : '청첩장 미전달'}</span>${
       actionButton('수정', 'guest', guest.id, 'button secondary compact', `aria-label="하객 수정: ${safe(guest.name)}"`)
@@ -349,6 +351,26 @@ function invitationPanel() {
   <label class="invitation-copy" hidden>복사할 청첩장 링크<input type="url" id="invitation-copy" value="${safe(url)}" readonly></label>`, edit);
 }
 
+function guestReports() {
+  const { reports, total } = weddingGuestReport(plan.guests, plan.mealSettings);
+  const projectedGuests = total.adults + total.children;
+  const guarantee = plan.mealSettings.guarantee;
+  const table = rows => `<div class="guest-report-scroll" tabindex="0" role="region" aria-label="신랑측·신부측·공통·합계">
+    <table class="guest-report"><thead><tr><th scope="col">항목</th><th scope="col">신랑측</th><th scope="col">신부측</th><th scope="col">공통</th><th scope="col">합계</th></tr></thead>
+    <tbody>${rows.map(([key, label, format]) => `<tr><th scope="row">${label}</th>${
+      [...reports, total].map(report => `<td>${format(report[key])}</td>`).join('')
+    }</tr>`).join('')}</tbody></table>
+  </div>`;
+  const people = amount => won.format(amount) + '명';
+  const copies = amount => won.format(amount) + '장';
+  const pre = table([['invited', '초대 명단', people], ['adults', '예상 대인', people], ['children', '예상 소인', people], ['estimated', '예상 식대', currency], ['paper', '종이 청첩장', copies]]) +
+    `<p class="guest-report-note">보증인원 ${guarantee ? people(guarantee) + ' · ' + (projectedGuests >= guarantee ? '충족' : people(guarantee - projectedGuests) + ' 부족') : '미설정'}. 예상 참석 대인과 소인을 더한 값으로 비교합니다.</p>` +
+    (projectedGuests >= 1 && projectedGuests <= 999 ? actionButton('이 인원으로 웨딩홀 견적 보기', 'guest-venue-estimate', projectedGuests, 'button secondary compact') : '');
+  const post = table([['actual', '실제 참석', people], ['absent', '실제 불참', people], ['paid', '지불한 식대', currency], ['gift', '축의금', currency]]);
+  return `<div class="guest-report-grid">${panel('예식 전 확인', pre, actionButton('식대·보증 설정', 'meal-settings', '', 'button secondary compact'))}
+    ${panel('예식 후 확인', post, actionButton('지불 식대 기록', 'meal-paid', '', 'button secondary compact'))}</div>`;
+}
+
 function guests() {
   const summary = guestSummary(plan.guests);
   const meetings = [...new Set(plan.guests.map(guest => guest.meeting).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
@@ -357,7 +379,7 @@ function guests() {
     `<div class="guest-overview"><div class="invitation-feature">${invitationPanel()}</div>${
       panel('하객 현황', stats([['전체', summary.total + '명'], ['참석', summary.attending + '명'], ['응답 대기', summary.waiting + '명'],
         ['식사 인원', summary.meals + '명'], ['축의금 합계', currency(summary.gift)]]))
-    }</div>
+    }${guestReports()}</div>
     <details class="panel guest-sheet-tools">
       <summary>하객 명단 양식과 가져오기</summary>
       <p class="muted">구분, 청첩장 모임, 식사 인원과 축의금을 엑셀에서 정리하고 CSV로 가져올 수 있어요. 가져온 내용은 이 브라우저에 저장됩니다.</p>
@@ -583,14 +605,23 @@ function recordEditor(type, id, draft) {
         ${field('모임 이름', 'meeting', record?.meeting, 'maxlength="60" placeholder="직장 동료 모임 등"')}
         <div class="two-fields">${dateField('모임 날짜', 'meeting-date', record?.meetingDate)}${field('모임 장소', 'meeting-place', record?.meetingPlace, 'maxlength="80"')}</div>
       </fieldset>` +
-      pick('참석 여부', 'rsvp', RSVP, record?.rsvp || RSVP[0]) +
-      `<div class="two-fields">${field('식사 인원', 'meals', record?.meals ?? 0, 'required min="0" max="999" step="1" inputmode="numeric"', 'number')}${money('축의금 (원)', 'gift', record?.gift)}</div>` +
+      `<div class="two-fields">${pick('청첩장 종류', 'invitation-kind', INVITATION_KINDS, record?.invitationKind || '미정')}
+        ${field('종이 청첩장 수', 'paper-invites', record?.paperInvites ?? '', 'min="0" max="999" step="1" inputmode="numeric" placeholder="종이 선택 시 1장"', 'number')}</div>` +
+      pick('예상 참석 여부', 'rsvp', RSVP, record?.rsvp || RSVP[0]) +
+      `<div class="two-fields">${field('참석 인원 (대인)', 'meals', record?.meals ?? 0, 'required min="0" max="999" step="1" inputmode="numeric"', 'number')}
+        ${field('참석 인원 (소인)', 'children', record?.children ?? 0, 'required min="0" max="999" step="1" inputmode="numeric"', 'number')}</div>` +
+      `<div class="two-fields">${pick('실제 참석 여부', 'actual-status', ACTUAL_RSVP, record?.actualStatus || '미기록')}
+        ${field('실제 참석 인원', 'actual-guests', record?.actualGuests ?? '', 'min="0" max="999" step="1" inputmode="numeric" placeholder="미입력 시 예상 인원"', 'number')}</div>` +
+      money('축의금 (원)', 'gift', record?.gift) +
       check('청첩장 전달 완료', 'invited', record?.invited) + check('답례 완료', 'thanks', record?.thanks) + memo('비고', 'memo', record?.memo),
       data => put({
         name: required(data, 'name', '이름'), side: value(data, 'side'), group: value(data, 'group') || '미분류',
         rsvp: value(data, 'rsvp'), meals: Number(value(data, 'meals')), gift: Number(value(data, 'gift')),
         invited: data.has('invited'), thanks: data.has('thanks'),
         meeting: value(data, 'meeting'), meetingDate: value(data, 'meeting-date'), meetingPlace: value(data, 'meeting-place'), memo: value(data, 'memo'),
+        invitationKind: value(data, 'invitation-kind'), children: Number(value(data, 'children')), actualStatus: value(data, 'actual-status'),
+        paperInvites: value(data, 'paper-invites') === '' ? null : Number(value(data, 'paper-invites')),
+        actualGuests: value(data, 'actual-guests') === '' ? null : Number(value(data, 'actual-guests')),
       }), remove, '식사 인원 합계에는 참석으로 표시한 하객만 포함됩니다.');
   }
 }
@@ -745,6 +776,18 @@ document.addEventListener('click', event => {
     }
   } else if (action === 'guest-template' || action === 'guest-export') {
     downloadGuestSheet(action === 'guest-template');
+  } else if (action === 'guest-venue-estimate') {
+    estimateGuests = id;
+    location.hash = 'cheongju';
+  } else if (action === 'meal-settings' || action === 'meal-paid') {
+    const isPaid = action === 'meal-paid';
+    const fields = isPaid ? [['groomPaid', '신랑측 지불 식대 (원)'], ['bridePaid', '신부측 지불 식대 (원)'], ['commonPaid', '공통 지불 식대 (원)']] :
+      [['adult', '대인 1인 식대 (원)'], ['child', '소인 1인 식대 (원)'], ['guarantee', '보증인원 (명)']];
+    editor(isPaid ? '지불 식대 기록' : '식대와 보증인원',
+      fields.map(([key, label]) => key === 'guarantee'
+        ? field(label, key, plan.mealSettings[key], 'required min="0" max="9999" step="1" inputmode="numeric"', 'number')
+        : money(label, key, plan.mealSettings[key])).join(''),
+      data => save({ ...plan, mealSettings: { ...plan.mealSettings, ...Object.fromEntries(fields.map(([key]) => [key, Number(value(data, key))])) } }, '식대 기록을 저장했어요.'));
   } else if (['task', 'budget', 'vendor', 'guest'].includes(action)) {
     recordEditor(action, id);
   } else if (action === 'invitation') {

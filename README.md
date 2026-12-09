@@ -26,6 +26,13 @@ python -m http.server 8091 --bind 127.0.0.1 --directory docs
 
 GitHub Pages 게시 소스는 `main` 브랜치의 `/docs` 폴더입니다.
 
+## 배포 사이트에서 DB와 API 체험
+
+- **[청주 견적](https://sungsenal.github.io/our-wedding-planner/?release=live-data#cheongju)**에서 **Cloudflare D1에서 불러온 공개 견적 6곳**을 확인합니다. 예상 식사 인원을 **200명**으로 두면 아모르아트 아트홀은 보증인원 **250명**을 적용해 **18,050,000원**으로 표시됩니다. **300명**을 누르면 **20,800,000원**으로 바뀝니다. [공개 견적 JSON](https://sungsenal-wedding-venue-data.nativeterrapin3.chatgpt.site/api/venues)
+- **[홈](https://sungsenal.github.io/our-wedding-planner/?release=live-data#home)**의 **청주 7일 예보**에서 날짜별 하늘 상태, 최저·최고 기온과 최대 강수 확률을 확인합니다. **예시 데이터 둘러보기**를 켜고 예보에 보이는 날짜를 예식일로 지정하면 해당 칸에 **예식일**이 표시됩니다. [Open-Meteo 예보 API](https://open-meteo.com/en/docs)
+
+견적 서버 소스와 D1 스키마는 [backend/venue-data](backend/venue-data)에 있습니다. DB에는 공개 견적과 출처를 저장합니다. Open-Meteo는 청주의 고정 좌표로 조회하고, 예식일 표시에는 현재 브라우저에서 설정한 날짜를 사용합니다.
+
 ## 제출 영상 재현
 
 `video` 폴더에서 `npm ci`를 실행합니다. `npm run process`와 `npm run trailer`로 렌더링하면 `video/out`에 각각 2분 27초와 52초 MP4가 저장됩니다. 영상은 `screenshots` 폴더의 실제 앱 화면을 사용합니다.

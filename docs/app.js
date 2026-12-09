@@ -5,6 +5,7 @@ import {
 } from './model.js?v=20261209-guests';
 import { checkedOn, priceBoard, comparisonArticle, cheongjuVenues, estimateVenue } from './cheongju.js';
 import { guestSheet, guestSheetKey, parseGuestSheet } from './guest-sheet.js?v=20261209-guests';
+import { fetchCheongjuWeather, weatherSource } from './weather.js?v=20261209-data';
 
 const routes = { home: '홈', schedule: '일정', budget: '예산', vendors: '업체 비교', guests: '하객', cheongju: '청주 견적' };
 const guestFilters = { 'guest-side': 'guestSide', 'guest-status': 'guestStatus', 'guest-follow-up': 'guestFollowUp', 'guest-meeting': 'guestMeeting' };
@@ -28,6 +29,11 @@ let dialogTrigger;
 let noticeTimer;
 let budgetFocusId = '';
 let estimateGuests = '200';
+let venueCatalog = cheongjuVenues;
+let venueStatus = 'idle';
+let forecast = [];
+let weatherStatus = 'idle';
+const venueEndpoint = 'https://sungsenal-wedding-venue-data.nativeterrapin3.chatgpt.site/api/venues';
 
 function safe(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -109,6 +115,46 @@ function taskDate(task) {
   return `<span class="${late ? 'attention' : 'muted'}">${showDate(task.due)}${late ? ' · 기한 지남' : ''}</span>`;
 }
 
+function weatherBody() {
+  if (weatherStatus === 'error') {
+    return '<p>지금 예보를 불러오지 못했어요.</p>' +
+      actionButton('예보 다시 불러오기', 'reload-weather', '', 'button secondary compact');
+  }
+  if (weatherStatus !== 'ready') return '<p class="muted">청주 주간 예보를 불러오는 중이에요.</p>';
+  const inRange = forecast.some(day => day.date === plan.date);
+  const note = inRange ? '예식일에 해당하는 예보를 표시했어요.'
+    : plan.date ? '설정한 예식일은 표시된 예보 기간 밖에 있어요.'
+    : '예식일이 이 기간에 있으면 해당 날짜를 표시해요.';
+  const number = (value, unit) => Number.isFinite(value) ? Math.round(value) + unit : '—';
+  return `<p class="muted">${note}</p><ul class="weather-days">${forecast.map(day => {
+    const wedding = day.date === plan.date;
+    const label = day.date.slice(5).replace(/^0/, '').replace(/-0?/, '/');
+    return `<li data-forecast-date="${day.date}" class="${wedding ? 'weather-wedding' : ''}">
+      <time datetime="${day.date}">${label}</time>${wedding ? '<span class="weather-event">예식일</span>' : ''}
+      <strong>${day.condition}</strong>
+      <span aria-label="최저 ${number(day.low, '도')}, 최고 ${number(day.high, '도')}">${number(day.low, '°')} / ${number(day.high, '°')}</span>
+      <span class="muted">강수 확률 ${number(day.rain, '%')}</span>
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+async function loadWeather() {
+  weatherStatus = 'loading';
+  refreshWeather();
+  try {
+    forecast = await fetchCheongjuWeather();
+    weatherStatus = 'ready';
+  } catch {
+    weatherStatus = 'error';
+  }
+  refreshWeather();
+}
+
+function refreshWeather() {
+  const container = document.querySelector('#weather-body');
+  if (container) container.innerHTML = weatherBody();
+}
+
 function home() {
   const payment = paymentSummary(plan.budgets);
   const guests = guestSummary(plan.guests);
@@ -146,7 +192,8 @@ function home() {
       ${panel('다음 납부', paymentBody, sectionLink('budget', '예산 보기'))}
       ${panel('비교 중인 업체', `<p class="metric">${plan.vendors.length}곳</p><p class="muted">저장한 웨딩홀·스드메 견적</p>`, sectionLink('vendors', '업체 비교'))}
       ${panel('하객 응답', stats([['참석', guests.attending + '명'], ['응답 대기', guests.waiting + '명']]), sectionLink('guests', '하객 관리'))}
-    </div>`;
+    </div>
+    <div class="weather-panel">${panel('청주 7일 예보', `<div id="weather-body" aria-live="polite">${weatherBody()}</div>`, sourceLink(weatherSource, 'Open-Meteo'))}</div>`;
 }
 
 function schedule() {
@@ -265,7 +312,7 @@ function sourceLink(url, label) {
 }
 
 function venueCards() {
-  return cheongjuVenues.map(venue => {
+  return venueCatalog.map(venue => {
     const result = estimateVenue(venue, Number(estimateGuests));
     const selected = plan.vendors.some(vendor => vendor.referenceId === venue.id);
     const decor = venue.decor === null ? '미공개' : venue.decor ? currency(venue.decor) : '포함';
@@ -279,17 +326,51 @@ function venueCards() {
       ${result.billable > Number(estimateGuests) ? '<small>예상 식사 인원보다 보증인원이 많아 보증인원으로 계산했어요.</small>' : ''}
     </div>` : '';
     return `<article class="panel venue-card" data-venue="${venue.id}">
-      <div class="panel-title"><div><h2>${venue.name}</h2><p class="muted">${venue.district} · ${venue.hall}</p></div>${stateTag(venue.basis)}</div>
+      <div class="panel-title"><div><h2>${safe(venue.name)}</h2><p class="muted">${safe(venue.district)} · ${safe(venue.hall)}</p></div>${stateTag(venue.basis)}</div>
       ${booking}
       ${calculation}
-      <p class="venue-terms">${venue.terms}</p>
-      ${venue.extra ? `<details><summary>다른 출처의 조건 보기</summary><p>${venue.extra.text}</p>${sourceLink(venue.extra.url, venue.extra.label)}</details>` : ''}
+      <p class="venue-terms">${safe(venue.terms)}</p>
+      ${venue.extra ? `<details><summary>다른 출처의 조건 보기</summary><p>${safe(venue.extra.text)}</p>${sourceLink(venue.extra.url, venue.extra.label)}</details>` : ''}
       <div class="venue-footer">
-        <div><span class="muted">${venue.date ? showDate(venue.date) + ' 공개' : showDate(checkedOn) + ' 확인'}</span>${sourceLink(venue.url, venue.sourceName)}</div>
+        <div><span class="muted">${venue.date ? safe(showDate(venue.date)) + ' 공개' : showDate(checkedOn) + ' 확인'}</span>${sourceLink(venue.url, venue.sourceName)}</div>
         ${result || selected ? actionButton(selected ? '저장한 후보 보기' : '내 후보에 담기', 'save-venue-reference', venue.id, 'button secondary compact') : ''}
       </div>
     </article>`;
   }).join('');
+}
+
+function venueSourceStatus() {
+  if (venueStatus === 'ready') return `Cloudflare D1에서 불러온 공개 견적 ${venueCatalog.length}곳`;
+  if (venueStatus === 'error') return 'DB 연결이 지연되어 저장된 공개 견적을 표시하고 있어요. ' +
+    actionButton('DB 다시 연결', 'reload-venues', '', 'button secondary compact');
+  return '견적 DB를 불러오는 중이에요.';
+}
+
+async function loadVenues() {
+  venueStatus = 'loading';
+  refreshVenueSource();
+  try {
+    const response = await fetch(venueEndpoint, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error('Venue database unavailable');
+    const { source, venues } = await response.json();
+    if (source !== 'cloudflare-d1' || !Array.isArray(venues) || !venues.length ||
+        !venues.every(venue => typeof venue?.id === 'string' && /^[a-z0-9-]+$/.test(venue.id))) {
+      throw new Error('Invalid venue database response');
+    }
+    venueCatalog = venues;
+    venueStatus = 'ready';
+  } catch {
+    venueCatalog = cheongjuVenues;
+    venueStatus = 'error';
+  }
+  refreshVenueSource();
+  const results = document.querySelector('#venue-results');
+  if (results && venueStatus === 'ready') results.innerHTML = venueCards();
+}
+
+function refreshVenueSource() {
+  const source = document.querySelector('#venue-source-status');
+  if (source) source.innerHTML = venueSourceStatus();
 }
 
 function cheongju() {
@@ -304,6 +385,7 @@ function cheongju() {
       <p id="quote-error" class="attention" role="status" hidden>1~999 사이의 정수로 입력해 주세요.</p>
       <p id="quote-formula">1인 식대 × (예상 식사 인원과 보증인원 중 큰 수) + 대관료 + 별도 기본 장식비</p>
       <p class="muted">공개 가격의 양 끝값으로 계산한 참고 범위예요. 홀, 시간대, 할인, 초과 식대, 선택품목에 따라 실제 계약액이 달라질 수 있어요.</p>
+      <p id="venue-source-status" class="venue-source muted" aria-live="polite">${venueSourceStatus()}</p>
     </section>
     <div id="venue-results" class="venue-grid">${venueCards()}</div>
     <section class="panel quote-method"><h2>자료 출처</h2>
@@ -413,6 +495,8 @@ function render() {
     actionButton('내 플랜으로 돌아가기', 'exit-demo', '', 'button secondary compact') : safe(storageProblem);
   document.querySelector('.side-footer button').hidden = demo;
   main.innerHTML = screens[route]();
+  if (route === 'home' && weatherStatus === 'idle') void loadWeather();
+  if (route === 'cheongju' && venueStatus === 'idle') void loadVenues();
 }
 
 function field(label, name, value = '', attrs = 'required maxlength="80"', type = 'text') {
@@ -671,7 +755,7 @@ function useVenueReference(id) {
     location.hash = 'vendors';
     return;
   }
-  const venue = cheongjuVenues.find(entry => entry.id === id);
+  const venue = venueCatalog.find(entry => entry.id === id);
   const result = venue && estimateVenue(venue, Number(estimateGuests));
   if (!result) return;
   recordEditor('vendor', '', {
@@ -798,6 +882,10 @@ document.addEventListener('click', event => {
     toggleDemo(action === 'demo');
   } else if (action === 'close') {
     dialog.close();
+  } else if (action === 'reload-weather') {
+    void loadWeather();
+  } else if (action === 'reload-venues') {
+    void loadVenues();
   } else if (action === 'estimate-preset') {
     const input = document.querySelector('#estimate-guests');
     input.value = id;

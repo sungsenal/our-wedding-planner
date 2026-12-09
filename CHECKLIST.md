@@ -3,6 +3,11 @@
 - 앱 이름: 우리 결혼 준비
 - 배포 주소: https://sungsenal.github.io/our-wedding-planner/
 
+## 가산점 확인
+
+- **DB** · [배포된 청주 견적](https://sungsenal.github.io/our-wedding-planner/?release=live-data#cheongju)에서 Cloudflare D1으로 불러온 6곳의 공개 견적이 화면에 표시됩니다. **200명** 선택 시 아모르아트 아트홀은 보증인원 250명으로 계산한 **18,050,000원**을 표시합니다. [DB 조회 API](https://sungsenal-wedding-venue-data.nativeterrapin3.chatgpt.site/api/venues) · [예시 화면](screenshots/live-venue-db.png)
+- **외부 API** · [배포된 홈](https://sungsenal.github.io/our-wedding-planner/?release=live-data#home) 하단에서 Open-Meteo의 청주 7일 예보가 표시됩니다. 예시 모드에서 예보 기간 내 날짜를 예식일로 설정하면 해당 날짜가 강조됩니다. [예시 화면](screenshots/live-weather.png)
+
 | 축 | 항목 | AI가 처음 준 것 | 내가 바꾼 것 | 바꾼 이유 |
 |---|---|---|---|---|
 | 디자인 | 홈의 정보 순서 | [첫 화면](screenshots/before-home.png)에서 큰 예식일 영역 아래에 할 일과 납부를 배치 | [개선 화면](screenshots/after-home.png)에서 예식일과 진행률을 압축하고 할 일과 납부를 위로 올림 | 앱을 열면 날짜를 아는 사용자가 다음 행동부터 확인할 수 있음 |

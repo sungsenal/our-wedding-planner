@@ -182,6 +182,17 @@ textarea { resize: vertical; }
 .invitation-actions .muted { display: block; font-size: .875rem; }
 .invitation-actions .record-actions { justify-content: flex-start; }
 .invitation-copy { display: grid; gap: 5px; margin-top: 10px; }
+.budget-reference { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+[data-budget-id] h2 { scroll-margin-top: 16px; }
+.guest-sheet-tools { margin-top: 13px; }
+.guest-sheet-tools summary { color: var(--accent-dark); font-weight: 700; cursor: pointer; }
+.guest-sheet-tools p { margin-top: 9px; }
+.guest-sheet-upload { flex-wrap: wrap; }
+.guest-sheet-upload input[type=file] { max-width: min(212px, 100%); }
+.guest-meeting-fields { display: grid; gap: 8px; }
+.guest-record .guest-meta { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.guest-meta > span { white-space: nowrap; }
+.vendor-photo-preview { display: block; max-width: 100%; max-height: 65dvh; margin-inline: auto; object-fit: contain; border-radius: 8px; }
 
 dialog { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); width: min(560px, calc(100% - 25px)); padding: 21px; max-height: calc(100dvh - 24px); }
 dialog::backdrop { background: #2d1923a8; }
@@ -214,6 +225,7 @@ fieldset .check-row { margin-top: 8px; }
   .topbar { height: 49px; }
   main { padding-top: 24px; }
   #quote-heading { scroll-margin-top: 165px; }
+  [data-budget-id] h2 { scroll-margin-top: 165px; }
 }
 
 @media (max-width: 550px) {

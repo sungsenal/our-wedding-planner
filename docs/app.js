@@ -1,17 +1,19 @@
 import {
   STORAGE_KEY, CATEGORIES, VENDOR_TYPES, SIDES, RSVP, PAYMENT_NAMES, newPlan, readPlan,
   dateValue, localDate, weddingLabel, scheduleForDate, sortByDue, paymentSummary, guestSummary, demoPlan,
-  normalizeInvitationUrl,
-} from './model.js?v=20261209-invitation';
+  normalizeInvitationUrl, QUOTE_BASES, costProjection, fundingSummary,
+} from './model.js?v=20261209-flow';
 import { checkedOn, priceBoard, comparisonArticle, cheongjuVenues, estimateVenue } from './cheongju.js';
+import { guestSheet, guestSheetKey, parseGuestSheet } from './guest-sheet.js?v=20261209-flow';
 
 const routes = { home: '홈', schedule: '일정', budget: '예산', vendors: '업체 비교', guests: '하객', cheongju: '청주 견적' };
+const guestFilters = { 'guest-side': 'guestSide', 'guest-status': 'guestStatus', 'guest-follow-up': 'guestFollowUp', 'guest-meeting': 'guestMeeting' };
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#editor');
 const form = document.querySelector('#editor-form');
 const notice = document.querySelector('#notice');
 const won = new Intl.NumberFormat('ko-KR');
-const filters = { schedule: 'all', vendor: VENDOR_TYPES[0], vendorQuery: '', guestSide: '', guestStatus: '', guestQuery: '' };
+const filters = { schedule: 'all', vendor: VENDOR_TYPES[0], vendorQuery: '', guestSide: '', guestStatus: '', guestQuery: '', guestFollowUp: '', guestMeeting: '' };
 let storageProblem = '';
 let realPlan = newPlan();
 try {
@@ -24,6 +26,7 @@ let demo = false;
 let submitEditor;
 let dialogTrigger;
 let noticeTimer;
+let budgetFocusId = '';
 let estimateGuests = '200';
 
 function safe(value = '') {
@@ -171,21 +174,29 @@ function schedule() {
 function budget() {
   const summary = paymentSummary(plan.budgets);
   const allocated = plan.budgets.reduce((total, item) => total + item.limit, 0);
-  const over = plan.totalBudget > 0 && Math.max(allocated, summary.planned) > plan.totalBudget;
+  const projection = costProjection(plan.budgets);
+  const funding = fundingSummary(projection, plan.funding);
+  const over = plan.totalBudget > 0 && Math.max(allocated, projection) > plan.totalBudget;
   const list = plan.budgets.map(item => {
     const line = paymentSummary([item]);
     const payments = item.payments.map(payment => `<li><span>${payment.name}</span><strong>${currency(payment.amount)}</strong><span>${showDate(payment.due)}</span>${
       payment.amount <= 0 ? stateTag('미입력') : payment.paid ? stateTag('납부 완료', 'success') : payment.due && payment.due < localDate() ? stateTag('기한 지남', 'warning') : stateTag('미납')
     }</li>`).join('');
-    return `<article class="panel"><div class="panel-title"><div><h2>${safe(item.name)}</h2><p class="muted">${safe(item.category)} · 항목 예산 ${currency(item.limit)}</p></div>${actionButton('수정', 'budget', item.id, 'button secondary compact', `aria-label="예산 수정: ${safe(item.name)}"`)}</div>
-      ${item.limit > 0 && line.planned > item.limit ? '<p class="attention">예정 지출이 항목 예산을 초과했어요.</p>' : ''}
+    return `<article class="panel" data-budget-id="${safe(item.id)}"><div class="panel-title"><div><h2 tabindex="-1">${safe(item.name)}</h2><p class="muted">${safe(item.category)} · 항목 예산 ${currency(item.limit)}</p></div>${actionButton('수정', 'budget', item.id, 'button secondary compact', `aria-label="예산 수정: ${safe(item.name)}"`)}</div>
+      ${item.quoteAmount ? `<p class="budget-reference">${stateTag(item.quoteBasis || '상담 견적')} <strong>${currency(item.quoteAmount)}</strong></p>` : ''}
+      ${item.limit > 0 && Math.max(line.planned, item.quoteAmount ?? 0) > item.limit ? '<p class="attention">예정 지출이 항목 예산을 초과했어요.</p>' : ''}
       <ul class="list payment-list">${payments}</ul></article>`;
   }).join('');
   return heading('예산', '계약금부터 잔금까지, 날짜와 실제 납부 내역을 함께 보세요.', actionButton('예산 항목 추가', 'budget', '', 'button primary')) +
     panel('예산 요약', stats([['총예산', plan.totalBudget ? currency(plan.totalBudget) : '미설정'], ['항목 예산 합계', currency(allocated)],
-      ['예정 지출', currency(summary.planned), over ? 'attention' : ''], ['납부액', currency(summary.paid)], ['미납액', currency(summary.unpaid)]]) +
+      ['예상 총지출', currency(projection), over ? 'attention' : ''], ['납부 일정 합계', currency(summary.planned)], ['납부액', currency(summary.paid)], ['미납액', currency(summary.unpaid)]]) +
       (over ? '<p class="attention">항목 예산 합계 또는 예정 지출이 총예산을 초과했어요.</p>' : ''), actionButton('총예산 설정', 'total', '', 'button secondary compact')) +
-    `<div class="stack">${list || panel('예산 항목', empty('웨딩홀, 스드메, 신혼여행 등 첫 예산 항목을 추가해 보세요.'))}</div>`;
+    `<div class="stack">${panel('양가 지원금과 분담금', stats([
+      ['양가 지원 합계', currency(funding.support)], ['두 사람 부담 합계', currency(funding.personal)],
+      [`신부 ${plan.funding.bridePercent}%`, currency(funding.bride)], [`신랑 ${100 - plan.funding.bridePercent}%`, currency(funding.groom)],
+    ]) + '<p class="muted">항목마다 견적과 납부 일정 합계 중 큰 쪽을 예상 지출로 잡고, 지원금을 뺀 나머지를 나눠요.</p>' +
+      (funding.surplus ? `<p class="muted">예상 지출을 넘는 지원금 ${currency(funding.surplus)}</p>` : ''), actionButton('분담 설정', 'funding', '', 'button secondary compact'))}
+      ${list || panel('예산 항목', empty('웨딩홀, 스드메, 신혼여행 등 첫 예산 항목을 추가해 보세요.'))}</div>`;
 }
 
 function selectOptions(choices, selected, all) {
@@ -202,11 +213,16 @@ function vendorList(candidates, compared) {
   const matches = query ? candidates.filter(vendor => [vendor.name, vendor.included, vendor.pros, vendor.cons]
     .some(value => value?.toLocaleLowerCase('ko').includes(query))) : candidates;
   const selected = new Set(compared.map(vendor => vendor.id));
+  const inBudget = new Set(plan.budgets.map(item => item.vendorId));
   const catalog = matches.map(vendor => `<li class="record">
     <label class="check-row"><input type="checkbox" data-action="compare" data-id="${safe(vendor.id)}" ${selected.has(vendor.id) ? 'checked' : ''}
       ${compared.length >= 3 && !selected.has(vendor.id) ? 'disabled' : ''}>
-      <span><strong>${safe(vendor.name)}</strong><span class="muted">예상 합계 ${currency(vendor.quote + vendor.extras)}</span></span>
-    </label>${actionButton('수정', 'vendor', vendor.id, 'button secondary compact', `aria-label="업체 수정: ${safe(vendor.name)}"`)}
+      <span><strong>${safe(vendor.name)}</strong><span class="muted">${safe(vendor.quoteBasis || (vendor.referenceId ? QUOTE_BASES[0] : QUOTE_BASES[1]))} · ${currency(vendor.quote + vendor.extras)}</span></span>
+    </label><div class="record-actions">
+      ${vendorPhoto(vendor.photo) ? actionButton('사진', 'vendor-photo', vendor.id, 'button secondary compact', `aria-label="투어 사진 보기: ${safe(vendor.name)}"`) : ''}
+      ${actionButton(inBudget.has(vendor.id) ? '예산 보기' : '예산에 가져오기', 'vendor-budget', vendor.id, 'button secondary compact', `aria-label="예산 연결: ${safe(vendor.name)}"`)}
+      ${actionButton('수정', 'vendor', vendor.id, 'button secondary compact', `aria-label="업체 수정: ${safe(vendor.name)}"`)}
+    </div>
   </li>`).join('');
   if (catalog) return `<ul class="list">${catalog}</ul>`;
   return empty(candidates.length ? '검색 조건에 맞는 업체가 없어요.' : '이 유형에 등록한 업체가 없어요. 첫 상담 기록을 추가해 보세요.');
@@ -298,10 +314,17 @@ function cheongju() {
 
 function guestList() {
   const query = filters.guestQuery.trim().toLocaleLowerCase('ko');
+  const needsThanks = guest => !guest.thanks && (guest.gift > 0 || guest.rsvp === '참석');
   const list = plan.guests.filter(guest => (!filters.guestSide || guest.side === filters.guestSide)
     && (!filters.guestStatus || guest.rsvp === filters.guestStatus)
+    && (!filters.guestMeeting || guest.meeting === filters.guestMeeting)
+    && (filters.guestFollowUp !== '미전달' || !guest.invited)
+    && (filters.guestFollowUp !== '답례 필요' || needsThanks(guest))
     && (!query || guest.name.toLocaleLowerCase('ko').includes(query))).map(guest => `<li class="record guest-record">
-    <div><strong>${safe(guest.name)}</strong><span class="muted">${safe(guest.side)} · ${safe(guest.group)}</span></div>
+    <div><strong>${safe(guest.name)}</strong><span class="muted">${safe(guest.side)} · ${safe(guest.group)}</span>
+      ${guest.meeting ? `<span class="muted">${safe(guest.meeting)}${guest.meetingDate ? ' · ' + showDate(guest.meetingDate) : ''}${guest.meetingPlace ? ' · ' + safe(guest.meetingPlace) : ''}</span>` : ''}
+      ${guest.meals || guest.gift ? `<span class="muted guest-meta"><span>식사 ${guest.meals}명</span><span>축의금 ${currency(guest.gift)}</span></span>` : ''}
+    </div>
     <div class="record-actions">${stateTag(guest.rsvp, guest.rsvp === '참석' ? 'success' : '')}<span class="muted">${guest.invited ? '청첩장 전달' : '청첩장 미전달'}</span>${
       actionButton('수정', 'guest', guest.id, 'button secondary compact', `aria-label="하객 수정: ${safe(guest.name)}"`)
     }</div>
@@ -328,15 +351,29 @@ function invitationPanel() {
 
 function guests() {
   const summary = guestSummary(plan.guests);
+  const meetings = [...new Set(plan.guests.map(guest => guest.meeting).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  if (!meetings.includes(filters.guestMeeting)) filters.guestMeeting = '';
   return heading('하객', '청첩장 전달, 참석 응답, 식사 인원과 답례 여부를 관리하세요.', actionButton('하객 추가', 'guest', '', 'button primary')) +
     `<div class="guest-overview"><div class="invitation-feature">${invitationPanel()}</div>${
       panel('하객 현황', stats([['전체', summary.total + '명'], ['참석', summary.attending + '명'], ['응답 대기', summary.waiting + '명'],
         ['식사 인원', summary.meals + '명'], ['축의금 합계', currency(summary.gift)]]))
-    }</div>` +
+    }</div>
+    <details class="panel guest-sheet-tools">
+      <summary>하객 명단 양식과 가져오기</summary>
+      <p class="muted">구분, 청첩장 모임, 식사 인원과 축의금을 엑셀에서 정리하고 CSV로 가져올 수 있어요. 가져온 내용은 이 브라우저에 저장됩니다.</p>
+      <p class="muted">구분은 신부측·신랑측·공통, 참석은 참석·불참·응답 대기, 전달과 답례는 예·아니오로 적어 주세요.</p>
+      <div class="toolbar">
+        ${actionButton('빈 양식 받기', 'guest-template')}
+        ${actionButton('현재 명단 내보내기', 'guest-export')}
+        <label class="guest-sheet-upload">CSV 파일 선택 <input type="file" id="guest-sheet-file" accept=".csv,.tsv,text/csv,text/tab-separated-values"></label>
+      </div>
+    </details>` +
     `<div class="toolbar guest-toolbar">
       <label>이름 검색 <input id="guest-query" type="search" value="${safe(filters.guestQuery)}" placeholder="하객 이름" autocomplete="off"></label>
       <label>구분 <select id="guest-side">${selectOptions(SIDES, filters.guestSide, '전체')}</select></label>
       <label>참석 여부 <select id="guest-status">${selectOptions(RSVP, filters.guestStatus, '전체')}</select></label>
+      ${meetings.length ? `<label>청첩장 모임 <select id="guest-meeting">${selectOptions(meetings, filters.guestMeeting, '전체')}</select></label>` : ''}
+      <label>챙길 일 <select id="guest-follow-up">${selectOptions(['미전달', '답례 필요'], filters.guestFollowUp, '전체')}</select></label>
     </div>` + panel('하객 명단', `<div id="guest-results" aria-live="polite">${guestList()}</div>`);
 }
 
@@ -378,6 +415,40 @@ function money(label, name, value) {
 
 function dateField(label, name, value, required = false, wedding = false) {
   return field(label, name, value ?? '', `min="${wedding ? '1902' : '1901'}-01-01" max="${wedding ? '2099' : '2100'}-12-31" ${required ? 'required' : ''}`, 'date');
+}
+
+function vendorPhoto(value) {
+  return typeof value === 'string' && /^data:image\/jpeg;base64,[\w+/=]+$/i.test(value) ? value : '';
+}
+
+async function readVendorPhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8_000_000) {
+    throw new Error('8MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.');
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error('사진을 열 수 없어요. 다른 파일을 선택해 주세요.');
+    }
+    if (image.naturalWidth * image.naturalHeight > 32_000_000) {
+      throw new Error('해상도가 너무 큰 사진이에요. 크기를 줄인 뒤 다시 선택해 주세요.');
+    }
+    const scale = Math.min(1, 760 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d', { alpha: false });
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.72);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function editor(title, body, onSubmit, remove, description = '', removeLabel = '삭제') {
@@ -454,7 +525,10 @@ function recordEditor(type, id, draft) {
       filters.vendorQuery = '';
       render();
     }
-    if (draft) location.hash = 'vendors';
+    if (draft) {
+      if (type === 'budget') budgetFocusId = item.id;
+      location.hash = type === 'budget' ? 'budget' : 'vendors';
+    }
   };
   if (type === 'task') {
     editor(record ? '일정 수정' : '일정 추가', field('할 일', 'title', record?.title) +
@@ -464,37 +538,59 @@ function recordEditor(type, id, draft) {
         done: record?.done ?? false, customDue: Boolean(record?.customDue || (record?.template && due !== record.due)) });
     }, remove);
   } else if (type === 'budget') {
+    const initial = record ?? draft;
     const payments = PAYMENT_NAMES.map((name, index) => {
       const payment = record?.payments[index];
       return `<fieldset><legend>${name}</legend><div class="two-fields">${money('금액 (원)', 'amount' + index, payment?.amount)}${dateField('납부일', 'due' + index, payment?.due)}</div>${check('납부 완료', 'paid' + index, payment?.paid)}</fieldset>`;
     });
-    editor(record ? '예산 수정' : '예산 추가', field('항목 이름', 'name', record?.name) +
-      pick('분류', 'category', CATEGORIES, record?.category || CATEGORIES[0]) +
-      money('항목 예산 (원)', 'limit', record?.limit) + payments.join(''), data => put({
+    editor(record ? '예산 수정' : '예산 추가', field('항목 이름', 'name', initial?.name) +
+      pick('분류', 'category', CATEGORIES, initial?.category || CATEGORIES[0]) +
+      money('항목 예산 (원)', 'limit', initial?.limit) +
+      `<div class="two-fields">${pick('견적 상태', 'quote-basis', QUOTE_BASES, initial?.quoteBasis || QUOTE_BASES[1])}
+        ${field('견적 금액 (원)', 'quote-amount', initial?.quoteAmount ?? 0, 'required min="0" max="19999999998" step="1" inputmode="numeric"', 'number')}
+      </div>` +
+      (record?.vendorId && plan.vendors.some(vendor => vendor.id === record.vendorId)
+        ? actionButton('업체의 최신 견적 채우기', 'fill-vendor-budget', record.vendorId, 'button secondary compact') : '') +
+      payments.join(''), data => put({
         name: required(data, 'name', '항목 이름'), category: value(data, 'category'), limit: Number(value(data, 'limit')),
+        quoteBasis: value(data, 'quote-basis'), quoteAmount: Number(value(data, 'quote-amount')),
         payments: PAYMENT_NAMES.map((name, index) => ({ name, amount: Number(value(data, 'amount' + index)),
           due: value(data, 'due' + index), paid: Number(value(data, 'amount' + index)) > 0 && data.has('paid' + index) })),
-      }), remove);
+      }), remove, initial?.vendorId ? '업체에서 가져온 견적은 납부 일정과 별도로 표시됩니다. 계약 금액을 받았다면 견적 상태와 금액을 바꾸세요.' : '');
   } else if (type === 'vendor') {
     const initial = record ?? draft;
+    const photoFields = '<label>투어 사진 (선택)<input type="file" name="vendor-photo" accept="image/jpeg,image/png,image/webp"></label>' +
+      (vendorPhoto(initial?.photo) ? check('기존 사진 삭제', 'remove-photo', false) : '');
     editor(record ? '업체 수정' : '업체 추가', field('업체 이름', 'name', initial?.name) +
       pick('유형', 'type', VENDOR_TYPES, initial?.type || filters.vendor) +
+      pick('견적 상태', 'quote-basis', QUOTE_BASES, initial?.quoteBasis || QUOTE_BASES[1]) +
       `<div class="two-fields">${money('견적 (원)', 'quote', initial?.quote)}${money('추가 비용 (원)', 'extras', initial?.extras)}</div>` +
-      memo('포함 항목', 'included', initial?.included) + memo('장점', 'pros', initial?.pros) + memo('확인할 점', 'cons', initial?.cons),
-      data => put({
-        name: required(data, 'name', '업체 이름'), type: value(data, 'type'), quote: Number(value(data, 'quote')),
-        extras: Number(value(data, 'extras')), included: value(data, 'included'), pros: value(data, 'pros'), cons: value(data, 'cons'),
-      }, value(data, 'type')), remove, draft ? '계산한 공개 가격 범위의 하한을 채웠어요. 실제 상담 견적을 받았다면 저장 전에 금액을 수정하세요.' : '');
+      memo('포함 항목', 'included', initial?.included) + memo('장점', 'pros', initial?.pros) + memo('확인할 점', 'cons', initial?.cons) + photoFields,
+      async data => {
+        const name = required(data, 'name', '업체 이름');
+        const file = data.get('vendor-photo');
+        const kind = value(data, 'type');
+        const photo = file?.size ? await readVendorPhoto(file) : data.has('remove-photo') ? '' : vendorPhoto(initial?.photo);
+        put({
+          name, type: kind, photo, quote: Number(value(data, 'quote')),
+          extras: Number(value(data, 'extras')), quoteBasis: value(data, 'quote-basis'), included: value(data, 'included'), pros: value(data, 'pros'), cons: value(data, 'cons'),
+        }, kind);
+      }, remove, draft ? '계산한 공개 가격 범위의 하한을 채웠어요. 실제 상담 견적을 받았다면 저장 전에 금액을 수정하세요.' : '');
   } else {
     editor(record ? '하객 수정' : '하객 추가', field('이름', 'name', record?.name) +
       `<div class="two-fields">${pick('구분', 'side', SIDES, record?.side || '공통')}${field('관계', 'group', record?.group, 'maxlength="40" placeholder="친구, 직장, 가족 등"')}</div>` +
+      `<fieldset class="guest-meeting-fields"><legend>청첩장 모임</legend>
+        ${field('모임 이름', 'meeting', record?.meeting, 'maxlength="60" placeholder="직장 동료 모임 등"')}
+        <div class="two-fields">${dateField('모임 날짜', 'meeting-date', record?.meetingDate)}${field('모임 장소', 'meeting-place', record?.meetingPlace, 'maxlength="80"')}</div>
+      </fieldset>` +
       pick('참석 여부', 'rsvp', RSVP, record?.rsvp || RSVP[0]) +
       `<div class="two-fields">${field('식사 인원', 'meals', record?.meals ?? 0, 'required min="0" max="999" step="1" inputmode="numeric"', 'number')}${money('축의금 (원)', 'gift', record?.gift)}</div>` +
-      check('청첩장 전달 완료', 'invited', record?.invited) + check('답례 완료', 'thanks', record?.thanks),
+      check('청첩장 전달 완료', 'invited', record?.invited) + check('답례 완료', 'thanks', record?.thanks) + memo('비고', 'memo', record?.memo),
       data => put({
         name: required(data, 'name', '이름'), side: value(data, 'side'), group: value(data, 'group') || '미분류',
         rsvp: value(data, 'rsvp'), meals: Number(value(data, 'meals')), gift: Number(value(data, 'gift')),
         invited: data.has('invited'), thanks: data.has('thanks'),
+        meeting: value(data, 'meeting'), meetingDate: value(data, 'meeting-date'), meetingPlace: value(data, 'meeting-place'), memo: value(data, 'memo'),
       }), remove, '식사 인원 합계에는 참석으로 표시한 하객만 포함됩니다.');
   }
 }
@@ -521,6 +617,8 @@ function toggleDemo(enabled) {
   filters.guestSide = '';
   filters.guestStatus = '';
   filters.guestQuery = '';
+  filters.guestFollowUp = '';
+  filters.guestMeeting = '';
   if (getRoute() !== 'home') location.hash = 'home';
   render();
   main.focus();
@@ -547,9 +645,64 @@ function useVenueReference(id) {
   if (!result) return;
   recordEditor('vendor', '', {
     referenceId: id, type: '웨딩홀', name: `${venue.name} ${venue.hall}`,
+    quoteBasis: QUOTE_BASES[0],
     quote: result.base[0], extras: result.extras, included: venue.terms,
     cons: `공개 자료 참고액 ${priceRange(result.total)} (${result.billable}명분). ${venue.sourceName} · ${showDate(venue.date || checkedOn)}. 실제 상담 견적과 포함 항목 재확인.`,
   });
+}
+
+function useVendorBudget(id) {
+  const vendor = plan.vendors.find(item => item.id === id);
+  if (!vendor) return;
+  const existing = plan.budgets.find(item => item.vendorId === id);
+  if (existing) {
+    budgetFocusId = existing.id;
+    location.hash = 'budget';
+    return;
+  }
+  const category = CATEGORIES.includes(vendor.type) ? vendor.type :
+    vendor.type === '기타' ? '기타' : '스드메';
+  recordEditor('budget', '', {
+    vendorId: id, name: vendor.name, category, quoteAmount: vendor.quote + vendor.extras,
+    quoteBasis: vendor.quoteBasis || (vendor.referenceId ? QUOTE_BASES[0] : QUOTE_BASES[1]),
+  });
+}
+
+function downloadGuestSheet(template) {
+  const blob = new Blob([guestSheet(template ? [] : plan.guests)], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = template ? '하객-빈-양식.csv' : '하객-명단.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function importGuestSheet(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 2_000_000) throw new Error('CSV 파일은 2MB 이하로 나눠서 가져와 주세요.');
+    const rows = parseGuestSheet(await file.text());
+    if (getRoute() !== 'guests' || dialog.open) return;
+    const unique = new Set(plan.guests.map(guestSheetKey));
+    const added = rows.filter(row => {
+      const key = guestSheetKey(row);
+      if (unique.has(key)) return false;
+      unique.add(key);
+      return true;
+    });
+    if (!added.length) {
+      notify('이미 모두 같은 내용으로 저장되어 있어요.');
+      return;
+    }
+    editor('하객 명단 가져오기', `<p>${added.length}명을 추가할 수 있어요. 동일한 기록 ${rows.length - added.length}개는 건너뜁니다.</p>`,
+      () => save({ ...plan, guests: [...plan.guests, ...added.map(guest => ({ ...guest, id: crypto.randomUUID() }))] },
+        `${added.length}명의 하객을 추가했어요.`), null, '기존 명단을 두고 새 행만 추가합니다.');
+  } catch (error) {
+    notify(error.message);
+  }
 }
 
 document.addEventListener('click', event => {
@@ -566,6 +719,32 @@ document.addEventListener('click', event => {
     editor('총예산 설정', money('총예산 (원)', 'total', plan.totalBudget), data => {
       save({ ...plan, totalBudget: Number(value(data, 'total')) }, '총예산을 저장했어요.');
     });
+  } else if (action === 'funding') {
+    editor('양가 지원금과 분담 설정',
+      money('신부측 지원금 (원)', 'bride-support', plan.funding.brideSupport) +
+      money('신랑측 지원금 (원)', 'groom-support', plan.funding.groomSupport) +
+      field('신부 분담 비율 (%)', 'bride-percent', plan.funding.bridePercent, 'required min="0" max="100" step="1" inputmode="numeric"', 'number'),
+    data => save({ ...plan, funding: {
+      brideSupport: Number(value(data, 'bride-support')), groomSupport: Number(value(data, 'groom-support')),
+      bridePercent: Number(value(data, 'bride-percent')),
+    } }, '분담 설정을 저장했어요.'), null, '신랑 분담 비율은 100%에서 신부 비율을 뺀 값으로 계산합니다.');
+  } else if (action === 'vendor-budget') {
+    useVendorBudget(id);
+  } else if (action === 'fill-vendor-budget') {
+    const vendor = plan.vendors.find(item => item.id === id);
+    if (vendor) {
+      form.elements.namedItem('quote-amount').value = vendor.quote + vendor.extras;
+      form.elements.namedItem('quote-basis').value = vendor.quoteBasis || (vendor.referenceId ? QUOTE_BASES[0] : QUOTE_BASES[1]);
+    }
+  } else if (action === 'vendor-photo') {
+    const vendor = plan.vendors.find(item => item.id === id);
+    const photo = vendorPhoto(vendor?.photo);
+    if (photo) {
+      editor('투어 사진', `<img class="vendor-photo-preview" src="${photo}" alt="${safe(vendor.name)} 투어 사진">`, () => {});
+      form.querySelector('.editor-actions').hidden = true;
+    }
+  } else if (action === 'guest-template' || action === 'guest-export') {
+    downloadGuestSheet(action === 'guest-template');
   } else if (['task', 'budget', 'vendor', 'guest'].includes(action)) {
     recordEditor(action, id);
   } else if (action === 'invitation') {
@@ -625,8 +804,10 @@ document.addEventListener('change', event => {
     filters.vendorQuery = '';
     render();
     document.querySelector('#vendor-type').focus();
-  } else if (input.id === 'guest-side' || input.id === 'guest-status') {
-    filters[input.id === 'guest-side' ? 'guestSide' : 'guestStatus'] = input.value;
+  } else if (input.id === 'guest-sheet-file') {
+    void importGuestSheet(input);
+  } else if (Object.hasOwn(guestFilters, input.id)) {
+    filters[guestFilters[input.id]] = input.value;
     document.querySelector('#guest-results').innerHTML = guestList();
   }
 });
@@ -645,14 +826,26 @@ document.addEventListener('input', event => {
   }
 });
 
-form.addEventListener('submit', event => {
+form.addEventListener('submit', async event => {
   event.preventDefault();
+  if (form.hasAttribute('aria-busy')) return;
+  const data = new FormData(form);
+  const buttons = [...form.querySelectorAll('button')];
+  form.setAttribute('aria-busy', 'true');
+  buttons.forEach(button => { button.disabled = true; });
   try {
-    submitEditor(new FormData(form));
+    await submitEditor(data);
     dialog.close();
   } catch (error) {
     editorError(error);
+  } finally {
+    form.removeAttribute('aria-busy');
+    buttons.forEach(button => { button.disabled = false; });
   }
+});
+
+dialog.addEventListener('cancel', event => {
+  if (form.hasAttribute('aria-busy')) event.preventDefault();
 });
 
 dialog.addEventListener('close', () => {
@@ -661,6 +854,15 @@ dialog.addEventListener('close', () => {
 
 window.addEventListener('hashchange', () => {
   render();
+  if (getRoute() === 'budget' && budgetFocusId) {
+    const heading = main.querySelector(`[data-budget-id="${CSS.escape(budgetFocusId)}"] h2`);
+    budgetFocusId = '';
+    if (heading) {
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'start' });
+      return;
+    }
+  }
   if (location.hash !== '#main') {
     window.scrollTo(0, 0);
     main.focus({ preventScroll: true });

@@ -4,6 +4,7 @@ export const VENDOR_TYPES = ['웨딩홀', '스튜디오', '드레스', '메이�
 export const SIDES = ['신부측', '신랑측', '공통'];
 export const RSVP = ['응답 대기', '참석', '불참'];
 export const PAYMENT_NAMES = ['계약금', '중도금', '잔금'];
+export const QUOTE_BASES = ['공개 참고액', '상담 견적', '계약 확정액'];
 
 const DAY_MS = 86_400_000;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,7 +50,7 @@ export function weddingLabel(date, today = localDate()) {
 }
 
 export function newPlan() {
-  return { version: 1, date: '', totalBudget: 0, tasks: [], removedTemplates: [], budgets: [], vendors: [], vendorSelections: [], guests: [], invitationUrl: '' };
+  return { version: 1, date: '', totalBudget: 0, tasks: [], removedTemplates: [], budgets: [], vendors: [], vendorSelections: [], guests: [], invitationUrl: '', funding: { brideSupport: 0, groomSupport: 0, bridePercent: 50 } };
 }
 
 export function normalizeInvitationUrl(value) {
@@ -74,6 +75,7 @@ export function readPlan(storage) {
     ...plan,
     vendorSelections: Array.isArray(plan.vendorSelections) ? plan.vendorSelections : [],
     invitationUrl: normalizeInvitationUrl(plan.invitationUrl),
+    funding: { ...newPlan().funding, ...plan.funding },
   };
 }
 
@@ -101,6 +103,17 @@ export function paymentSummary(budgets) {
   const paid = payments.filter(payment => payment.paid).reduce((total, payment) => total + payment.amount, 0);
   const upcoming = payments.filter(payment => !payment.paid && payment.due).sort(sortByDue);
   return { planned, paid, unpaid: planned - paid, next: upcoming[0] };
+}
+
+export function costProjection(items) {
+  return items.reduce((sum, item) => sum + Math.max(item.quoteAmount ?? 0, paymentSummary([item]).planned), 0);
+}
+
+export function fundingSummary(cost, { brideSupport, groomSupport, bridePercent }) {
+  const support = brideSupport + groomSupport;
+  const personal = Math.max(0, cost - support);
+  const bride = Math.round(personal * bridePercent / 100);
+  return { support, personal, bride, groom: personal - bride, surplus: Math.max(0, support - cost) };
 }
 
 export function guestSummary(guests) {

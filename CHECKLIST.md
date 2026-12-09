@@ -1,7 +1,22 @@
 # CHECKLIST
 
 - 앱 이름: 우리 결혼 준비
+- 공개 저장소: https://github.com/sungsenal/our-wedding-planner
 - 배포 주소: https://sungsenal.github.io/our-wedding-planner/
+
+## 제출 영상
+
+- **만든 과정 · 2분 21초** · 홈 정보 순서, 모바일 견적 비교, 빈 일정 화면의 전후 비교와 바꾼 이유를 담았습니다. 하객 양식에 관해 실제로 요청한 문장과 배포판의 청주 견적 및 예보 확인 화면도 들어갑니다.
+- **트레일러 · 52초** · 결혼 준비 중인 예비부부가 일정, 업체 견적, 예산, 하객을 한곳에서 관리하는 흐름을 보여줍니다.
+- [제작 코드](video/src/index.jsx) · [내레이션 대본](video/NARRATION.md)
+
+## 배포 화면 확인
+
+| 확인할 상태 | 확인 방법 |
+|---|---|
+| 첫 화면과 빈 일정 | 홈에서 예식일과 다음 할 일·납부의 순서를 확인합니다. 새 브라우저에서 일정 탭을 열면 예식일 설정과 할 일 추가를 함께 볼 수 있습니다. [홈](https://sungsenal.github.io/our-wedding-planner/#home) · [일정](https://sungsenal.github.io/our-wedding-planner/#schedule) |
+| 모바일 업체 비교 | 휴대폰에서 예시 모드를 연 뒤 업체 비교의 후보를 선택합니다. 견적과 포함 항목 아래에 각 업체 이름과 값이 표시됩니다. [모바일 화면](screenshots/after-mobile-compare.png) · [업체 비교](https://sungsenal.github.io/our-wedding-planner/#vendors) |
+| 입력 오류 | 청주 견적의 예상 식사 인원에 1000을 입력하면 입력 범위 안내가 나오고 예상 합계가 숨겨집니다. **200명** 버튼을 누르면 계산 결과가 다시 표시됩니다. [청주 견적](https://sungsenal.github.io/our-wedding-planner/#cheongju) |
 
 ## 가산점 확인
 
@@ -20,3 +35,5 @@
 | 디자인 | 업체 견적을 예산으로 연결 | 후보에 저장한 견적을 예산에서 다시 입력해야 함 | [예산 화면](screenshots/vendor-budget-flow.png)에서 불러온 견적의 상태와 실제 납부 일정을 함께 확인하고 양가 지원금과 분담을 계산 | 같은 금액을 다시 입력하지 않고 예상 비용과 납부 여부를 한곳에서 확인할 수 있음 |
 | 디자인 | 하객 명단 입력과 모임 확인 | 하객을 하나씩 등록해야 하고 미전달·답례 필요 명단을 눈으로 찾아야 함 | [하객 화면](screenshots/guest-sheet-flow.png)에 빈 CSV 양식, 가져오기와 모임·후속 작업 필터를 배치 | 엑셀에서 정리한 행을 한 번에 가져오고 전달할 사람을 바로 확인할 수 있음 |
 | 디자인 | 예식 전후 하객 집계 | 전체 하객, 식사 인원과 축의금 합계만 한 화면에서 확인 | [하객 화면](screenshots/guest-sheet-flow.png)에 신랑측·신부측·공통을 나눈 예식 전 예상 집계와 예식 후 실제 집계를 추가 | 보증인원과 종이 청첩장 수를 먼저 확인하고 예식 뒤에는 실제 인원과 식대를 따로 정산할 수 있음 |
+| DB | 청주 웨딩홀 공개 견적 | 브라우저에 포함된 견적 데이터로 계산 | [청주 견적](screenshots/live-venue-db.png)에서 Cloudflare D1의 공개 견적을 조회하고 연결 상태를 표시 | 데이터베이스에서 받은 요금과 조건을 실제 견적 계산과 업체 후보 저장에 바로 사용하기 위해 |
+| API | 예식일을 기준으로 보는 청주 날씨 | 홈에 일정과 비용 정보만 표시 | [청주 7일 예보](screenshots/live-weather.png)를 Open-Meteo에서 가져와 예식일을 강조 | 예식이 가까워졌을 때 이동이나 야외 촬영을 준비하며 해당 날짜의 예보를 바로 확인할 수 있음 |

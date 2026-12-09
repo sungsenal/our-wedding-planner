@@ -35,4 +35,6 @@ GitHub Pages 게시 소스는 `main` 브랜치의 `/docs` 폴더입니다.
 
 ## 제출 영상 재현
 
-`video` 폴더에서 `npm ci`를 실행합니다. `npm run process`와 `npm run trailer`로 렌더링하면 `video/out`에 각각 2분 27초와 52초 MP4가 저장됩니다. 영상은 `screenshots` 폴더의 실제 앱 화면을 사용합니다.
+`video` 폴더에서 `npm ci`를 실행합니다. `npm run process`와 `npm run trailer`로 렌더링하면 `video/out`에 각각 2분 21초와 52초 MP4가 저장됩니다. 영상은 `screenshots` 폴더의 실제 앱 화면을 사용합니다. 두 영상의 [녹음 대본](video/NARRATION.md)에는 장면 시작 시각을 적었습니다.
+
+편집한 내레이션을 합치려면 FFmpeg가 설치된 환경에서 `node add-narration.mjs process <음성 파일>` 또는 `node add-narration.mjs trailer <음성 파일>`을 실행하세요. 결과는 `video/out`에 별도 파일로 저장됩니다. FFmpeg 위치를 지정할 때는 `WEDDING_FFMPEG_PATH`를 사용합니다.

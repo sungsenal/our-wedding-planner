@@ -2,7 +2,7 @@ import {
   STORAGE_KEY, CATEGORIES, VENDOR_TYPES, SIDES, RSVP, PAYMENT_NAMES, newPlan, readPlan,
   dateValue, localDate, weddingLabel, scheduleForDate, sortByDue, paymentSummary, guestSummary, demoPlan,
   normalizeInvitationUrl,
-} from './model.js';
+} from './model.js?v=20261209-invitation';
 import { checkedOn, priceBoard, comparisonArticle, cheongjuVenues, estimateVenue } from './cheongju.js';
 
 const routes = { home: '홈', schedule: '일정', budget: '예산', vendors: '업체 비교', guests: '하객', cheongju: '청주 견적' };

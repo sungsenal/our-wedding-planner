@@ -19,7 +19,7 @@ const processScenes = [
   { seconds: 21, title: '빈 일정에 바로 시작할 방법을', purpose: '개선 3 · 일정 화면', before: 'before-empty-schedule.png', after: 'after-empty-schedule.png',
     detail: '처음에는 빈 목록에 짧은 안내만 있고 설정 버튼은 아래에 있었습니다. 날짜 설정과 수동 추가를 안내 바로 옆에 넣었습니다.',
     subtitle: '예식일이 정해졌다면 기본 일정을 만들고, 미정이라면 할 일부터 적을 수 있어요.' },
-  { seconds: 22, title: '하객 명단에서 예식 전후 집계까지', purpose: '개선 4 · 하객 관리', detail: '“여기 있는 개인정보는 전부 제거해주고 양식만 받아와서 웹앱에 활용해봐줄 수 있어?”',
+  { seconds: 22, title: '예식 전후\n하객 집계', purpose: '개선 4 · 하객 관리', detail: '“여기 있는 개인정보는 전부 제거해주고 양식만 받아와서 웹앱에 활용해봐줄 수 있어?”',
     subtitle: '빈 CSV 양식에 입력한 하객을 가져와 예식 전 예상 인원과 예식 후 실제 인원을 확인합니다.', image: 'guest-sheet-flow.png' },
   { seconds: 20, title: '200명이 와도 250명분', purpose: '배포 검증 · Cloudflare D1', detail: '아모르아트 아트홀 공개 조건으로 200명은 1,805만 원, 300명은 2,080만 원으로 계산됩니다.',
     subtitle: '견적 6곳을 D1에서 조회합니다. 원하는 견적은 업체 후보와 예산 항목으로 이어집니다.', image: 'live-venue-db.png' },
@@ -37,12 +37,19 @@ const trailerScenes = [
 ];
 
 function Screenshot({ file }) {
+  if (file === 'guest-sheet-flow.png') {
+    return <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, height: '100%' }}>
+      {[37.7, 72.6].map(offset => <div key={offset} style={{ overflow: 'hidden', border: '1px solid #eadad1', borderRadius: 9 }}>
+        <Img src={staticFile(file)} style={{ display: 'block', width: '100%', transform: `translateY(-${offset}%)` }} />
+      </div>)}
+    </div>;
+  }
   if (file.endsWith('-mobile-compare.png')) {
     return <div style={{ width: 390, height: '100%', margin: '0 auto', overflow: 'hidden', border: '1px solid #eadad1', borderRadius: 9 }}>
       <Img src={staticFile(file)} style={{ display: 'block', width: 390, transform: 'translateY(-747px)' }} />
     </div>;
   }
-  const focusTop = file === 'live-venue-db.png' || file === 'guest-sheet-flow.png';
+  const focusTop = file === 'live-venue-db.png';
   return <Img src={staticFile(file)} style={{ display: 'block', width: '100%', height: '100%', objectFit: focusTop ? 'cover' : 'contain', objectPosition: focusTop ? 'top' : 'center', borderRadius: 9 }} />;
 }
 
@@ -56,7 +63,7 @@ function Scene({ scene }) {
     <div style={{ opacity, transform: `translateY(${shift}px)`, flex: 1, minHeight: 0, display: 'flex', flexDirection: split ? 'column' : 'row', alignItems: 'stretch', gap: split ? 16 : 35 }}>
       <div style={{ display: 'flex', flexDirection: 'column', justifyContent: split ? 'flex-start' : 'center', width: split ? 'auto' : 373 }}>
         <div style={{ color: plum, fontWeight: 700, fontSize: 22 }}>{scene.purpose}</div>
-        <div style={{ fontWeight: 850, fontSize: split ? 40 : 51, letterSpacing: '-.06em', lineHeight: 1.18, marginTop: 8 }}>{scene.title}</div>
+        <div style={{ fontWeight: 850, fontSize: split ? 40 : 51, letterSpacing: '-.06em', lineHeight: 1.18, marginTop: 8, whiteSpace: scene.image === 'guest-sheet-flow.png' ? 'pre-line' : undefined, wordBreak: scene.image === 'guest-sheet-flow.png' ? 'keep-all' : undefined }}>{scene.title}</div>
       </div>
       {split
         ? <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
